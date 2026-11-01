@@ -571,13 +571,13 @@ mod tests {
                 "tavern must not use lamp sprite: {}",
                 obj.asset_id
             );
+            assert!(
+                !id.contains("scribble"),
+                "tavern must not use B&W scribble sprite: {}",
+                obj.asset_id
+            );
         }
-        const TABLE_IDS: [&str; 4] = [
-            "kenney_scribble_table",
-            "sample_table",
-            "kenney_furn_tableround",
-            "obj_table",
-        ];
+        const TABLE_IDS: [&str; 3] = ["sample_table", "kenney_furn_tableround", "obj_table"];
         assert!(
             doc.objects
                 .iter()

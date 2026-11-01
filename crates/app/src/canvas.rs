@@ -227,7 +227,7 @@ pub fn show_map_canvas(
     if input.layers.objects {
         for obj in &doc.objects {
             let center = to_screen(obj.x, obj.y);
-            let base = 48.0 * obj.scale.max(0.1);
+            let base = 56.0 * obj.scale.max(0.1);
             let size = base * zoom;
             let obj_rect = egui::Rect::from_center_size(center, egui::vec2(size, size));
             if let Some(entry) = assets.get(&obj.asset_id) {

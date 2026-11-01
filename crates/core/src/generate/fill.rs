@@ -143,12 +143,18 @@ fn asset_score(
         score += 12;
     }
 
-    if id.starts_with("kenney_scribble_") {
-        score += 20;
-    } else if id.starts_with("sample_") || id.starts_with("obj_") {
-        score += 16;
-    } else if id.starts_with("kenney_furn_") {
+    if id.starts_with("sample_") {
+        score += 14;
+    } else if id.starts_with("obj_") {
+        score += 6;
+    } else if id.starts_with("kenney_scribble_") || id.contains("scribble") {
         score -= 14;
+    } else if id.starts_with("kenney_furn_") {
+        score -= 2;
+    }
+
+    if id.contains("tableround") || stem.contains("tableround") {
+        score -= 5;
     }
 
     if is_tilesheet(entry) {
@@ -268,26 +274,16 @@ fn object_hard_fallback(catalog: &AssetCatalog, keywords: &[&str]) -> Option<Str
     };
 
     if want("table") {
-        return try_ids(&[
-            "kenney_scribble_table",
-            "sample_table",
-            "obj_table",
-            "kenney_furn_tableround",
-        ]);
+        return try_ids(&["sample_table", "kenney_furn_tableround", "obj_table"]);
     }
     if want("chair") || want("stool") {
-        return try_ids(&["kenney_scribble_chair", "obj_chair"]);
+        return try_ids(&["obj_chair"]);
     }
     if want("barrel") {
-        return try_ids(&[
-            "kenney_scribble_barrel",
-            "sample_barrel",
-            "obj_barrel",
-            "kenney_scribble_crate",
-        ]);
+        return try_ids(&["sample_barrel", "obj_barrel"]);
     }
     if want("fire") || want("fireplace") || want("campfire") || want("hearth") {
-        return try_ids(&["kenney_scribble_campfire", "sample_campfire"]);
+        return try_ids(&["sample_campfire"]);
     }
     if want("bush") || want("plant") || want("fern") {
         return try_ids(&["sample_bush"]);
@@ -299,7 +295,7 @@ fn object_hard_fallback(catalog: &AssetCatalog, keywords: &[&str]) -> Option<Str
         return try_ids(&["sample_rock"]);
     }
     if want("chest") || want("crate") {
-        return try_ids(&["sample_chest", "obj_crate", "kenney_scribble_crate"]);
+        return try_ids(&["sample_chest", "obj_crate"]);
     }
     if want("bed") {
         return try_ids(&["sample_bed"]);
@@ -545,21 +541,29 @@ mod tests {
     }
 
     #[test]
-    fn asset_score_prefers_scribble_table_over_cabinet() {
-        let cabinet = AssetEntry {
-            id: "kenney_furn_cabinetbeddrawertable".into(),
-            name: "Kenney: cabinetBedDrawerTable".into(),
-            kind: AssetKind::Object,
-            path: std::path::PathBuf::from("."),
-        };
+    fn asset_score_prefers_sample_table_over_scribble() {
         let scribble = AssetEntry {
             id: "kenney_scribble_table".into(),
             name: "Dungeon: table".into(),
             kind: AssetKind::Object,
             path: std::path::PathBuf::from("."),
         };
-        let s_cab = asset_score(&cabinet, &["table"], "Kenney", AssetKind::Object).unwrap();
+        let sample = AssetEntry {
+            id: "sample_table".into(),
+            name: "Sample: table".into(),
+            kind: AssetKind::Object,
+            path: std::path::PathBuf::from("."),
+        };
+        let cabinet = AssetEntry {
+            id: "kenney_furn_cabinetbeddrawertable".into(),
+            name: "Kenney: cabinetBedDrawerTable".into(),
+            kind: AssetKind::Object,
+            path: std::path::PathBuf::from("."),
+        };
+        let s_sample = asset_score(&sample, &["table"], "Kenney", AssetKind::Object).unwrap();
         let s_scr = asset_score(&scribble, &["table"], "Kenney", AssetKind::Object).unwrap();
-        assert!(s_scr > s_cab, "scribble={s_scr} cabinet={s_cab}");
+        let s_cab = asset_score(&cabinet, &["table"], "Kenney", AssetKind::Object).unwrap();
+        assert!(s_sample > s_scr, "sample={s_sample} scribble={s_scr}");
+        assert!(s_sample > s_cab, "sample={s_sample} cabinet={s_cab}");
     }
 }
