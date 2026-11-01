@@ -13,6 +13,10 @@ Generated 2026-11-01 via SYNTX.AI for Battlemap Studio clean-room testing.
 | forest.jpg | Forest clearing, dirt path, mossy rocks, trees |
 | ruins.jpg | Ivy ruins, rubble, cracked courtyard |
 
+## maps/fields/ (2048×2048 jpg, empty terrain + subtle grid, no props)
+
+grass, desert, steppe, dark-earth, shallow-sea, snow, swamp, flagstone — use as **Maps** tab background underlays in the editor.
+
 ## objects/ (jpg masters) + objects/transparent/ (png alpha)
 Top-down-ish props (FLUX.1). Views are often 3/4, not perfect orthographic — OK for editor smoke tests.
 chest, barrel, table, bed, column (came as cracked cube), campfire, bush (leafy clump), rock.

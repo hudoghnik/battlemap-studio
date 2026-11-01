@@ -38,7 +38,8 @@ SYNTX-generated **smoke-test** art lives beside the CC0 placeholders (not a repl
 
 | Folder | Contents |
 |--------|----------|
-| `maps/` | Four 2048×2048 reference battlemaps (crypt, tavern, forest, ruins) — compare exports or trace by eye; not imported as a full map layer yet |
+| `maps/` | Four 2048×2048 interior battlemaps (crypt, tavern, forest, ruins) |
+| `maps/fields/` | Eight 2048×2048 empty terrain backdrops (grass, desert, steppe, …) for the **Maps** browser tab |
 | `tiles/` | Floor JPGs (`floor-stone`, `floor-wood`, `floor-dirt`), door/wall PNG/JPG references |
 | `objects/` | JPG masters; `objects/transparent/` PNGs with alpha for the editor |
 | `prompts/` | Generation prompts used for the pack |
@@ -50,7 +51,7 @@ SYNTX-generated **smoke-test** art lives beside the CC0 placeholders (not a repl
 2. **Empty room** — toolbar **Room** or **File → Insert Empty Room** (perimeter walls, one door, floor fill using the selected floor texture).
 3. **Floor** — pick **Sample: …** or CC0 placeholder in the browser, paint cells.
 4. **Object** — pick **Sample: barrel/table/chest/…**, click the canvas.
-5. **Maps tab** — click **Map: crypt/tavern/…** to set a locked **background underlay** (opacity in Properties). Toggle **Background** layer visibility in Layers.
+5. **Maps tab** — click **Map: …** or **Field: grass/desert/…** to set a locked **background underlay** (opacity in Properties). Toggle **Background** layer visibility in Layers.
 6. **Import your art** — **File → Import** (Object / Floor / Background), or **drop a PNG/JPEG** on the window (Object). Files copy to `user-assets/` and appear in the browser on next launch.
 7. **Export** — Save `.bms.json`, then **Export PNG** / **Export UVTT**.
 
@@ -63,6 +64,12 @@ user-assets/backgrounds/
 ```
 
 See `user-assets/README.md`.
+
+## Third-party CC0 packs
+
+Kenney, Screaming Brain Studios, and Efilheim art lives in `assets/third-party/` (not Dungeondraft). Legal: **`THIRD_PARTY_NOTICES.md`** and **`LICENSES/`**. Usage: **`assets/third-party/README.md`**.
+
+**Quick play:** Asset browser → **Objects** → `Kenney: tableRound` or `Kenney SD: crate` → Object tool → click the map. Barrel-like prop: **`Kenney SD: crate`** (or **`Sample: barrel`** from test-pack). **Floors:** `Kenney: floorFull` or **SBS floors:** tiles (64×64). **Ever Rogue** sheets → **Maps** tab (tilesheet underlay).
 
 ## Windows release / portable app
 

@@ -141,6 +141,32 @@ impl AssetCatalog {
         for (id, name, rel) in maps {
             self.try_register(base.join(rel), id, name, AssetKind::Background);
         }
+
+        let fields = [
+            ("sample_field_grass", "Field: grass", "maps/fields/grass.jpg"),
+            ("sample_field_desert", "Field: desert", "maps/fields/desert.jpg"),
+            ("sample_field_steppe", "Field: steppe", "maps/fields/steppe.jpg"),
+            (
+                "sample_field_dark_earth",
+                "Field: dark earth",
+                "maps/fields/dark-earth.jpg",
+            ),
+            (
+                "sample_field_shallow_sea",
+                "Field: shallow sea",
+                "maps/fields/shallow-sea.jpg",
+            ),
+            ("sample_field_snow", "Field: snow", "maps/fields/snow.jpg"),
+            ("sample_field_swamp", "Field: swamp", "maps/fields/swamp.jpg"),
+            (
+                "sample_field_flagstone",
+                "Field: flagstone",
+                "maps/fields/flagstone.jpg",
+            ),
+        ];
+        for (id, name, rel) in fields {
+            self.try_register(base.join(rel), id, name, AssetKind::Background);
+        }
     }
 
     fn try_register(&mut self, path: PathBuf, id: &str, name: &str, kind: AssetKind) {
@@ -304,6 +330,7 @@ mod tests {
         if root.join("assets/test-pack/tiles/floor-stone.jpg").is_file() {
             assert!(cat.get("sample_floor_stone").is_some());
             assert!(cat.get("sample_chest").is_some());
+            assert!(cat.get("sample_field_grass").is_some());
         }
     }
 }
