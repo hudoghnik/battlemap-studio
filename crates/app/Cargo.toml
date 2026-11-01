@@ -1,0 +1,19 @@
+[package]
+name = "battlemap-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Desktop battlemap editor for TTRPG (egui UI)"
+
+[[bin]]
+name = "battlemap-studio"
+path = "src/main.rs"
+
+[dependencies]
+battlemap-core = { path = "../core" }
+eframe = { version = "0.28", default-features = true }
+egui = "0.28"
+rfd = "0.14"
+serde_json = "1"
+image.workspace = true

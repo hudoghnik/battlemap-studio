@@ -1,0 +1,199 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use image::RgbaImage;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AssetKind {
+    Floor,
+    Object,
+    Icon,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetEntry {
+    pub id: String,
+    pub name: String,
+    pub kind: AssetKind,
+    pub path: PathBuf,
+}
+
+#[derive(Debug, Default)]
+pub struct AssetCatalog {
+    entries: HashMap<String, AssetEntry>,
+    cache: RefCell<HashMap<String, RgbaImage>>,
+}
+
+impl AssetCatalog {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_placeholders(assets_root: &Path) -> Self {
+        let mut cat = Self::new();
+        cat.register_placeholders(assets_root);
+        cat
+    }
+
+    pub fn register_placeholders(&mut self, assets_root: &Path) {
+        let placeholders = [
+            ("floor_stone", "Stone floor", AssetKind::Floor, "floor_stone.png"),
+            ("floor_grass", "Grass floor", AssetKind::Floor, "floor_grass.png"),
+            ("obj_crate", "Crate", AssetKind::Object, "obj_crate.png"),
+            ("obj_table", "Table", AssetKind::Object, "obj_table.png"),
+            ("obj_chair", "Chair", AssetKind::Object, "obj_chair.png"),
+            ("obj_barrel", "Barrel", AssetKind::Object, "obj_barrel.png"),
+            ("icon_light", "Light icon", AssetKind::Icon, "icon_light.png"),
+        ];
+        for (id, name, kind, file) in placeholders {
+            let path = assets_root.join("assets/placeholders").join(file);
+            self.entries.insert(
+                id.to_string(),
+                AssetEntry {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    kind,
+                    path,
+                },
+            );
+        }
+    }
+
+    pub fn register_user_png(
+        &mut self,
+        id: String,
+        name: String,
+        kind: AssetKind,
+        path: PathBuf,
+    ) -> Result<(), AssetError> {
+        if !path.exists() {
+            return Err(AssetError::NotFound(path));
+        }
+        self.entries.insert(
+            id.clone(),
+            AssetEntry {
+                id,
+                name,
+                kind,
+                path,
+            },
+        );
+        Ok(())
+    }
+
+    pub fn get(&self, id: &str) -> Option<&AssetEntry> {
+        self.entries.get(id)
+    }
+
+    pub fn entries(&self) -> impl Iterator<Item = &AssetEntry> {
+        self.entries.values()
+    }
+
+    pub fn floors(&self) -> impl Iterator<Item = &AssetEntry> {
+        self.entries.values().filter(|e| e.kind == AssetKind::Floor)
+    }
+
+    pub fn objects(&self) -> impl Iterator<Item = &AssetEntry> {
+        self.entries
+            .values()
+            .filter(|e| e.kind == AssetKind::Object)
+    }
+
+    pub fn load_rgba(&self, entry: &AssetEntry) -> Option<RgbaImage> {
+        if let Some(img) = self.cache.borrow().get(&entry.id) {
+            return Some(img.clone());
+        }
+        let img = image::open(&entry.path).ok()?.to_rgba8();
+        self.cache.borrow_mut().insert(entry.id.clone(), img.clone());
+        Some(img)
+    }
+}
+
+pub struct PlaceholderAssets;
+
+impl PlaceholderAssets {
+    /// Write CC0 placeholder PNGs into `dir`.
+    pub fn write_all(dir: &Path) -> Result<(), AssetError> {
+        fs::create_dir_all(dir)?;
+        write_checker(dir.join("floor_stone.png"), [90, 95, 105], [70, 75, 85], 64)?;
+        write_checker(dir.join("floor_grass.png"), [60, 110, 55], [45, 90, 40], 64)?;
+        write_box(dir.join("obj_crate.png"), [140, 90, 50], 48)?;
+        write_box(dir.join("obj_table.png"), [100, 70, 45], 56)?;
+        write_box(dir.join("obj_chair.png"), [80, 60, 40], 40)?;
+        write_box(dir.join("obj_barrel.png"), [110, 75, 35], 44)?;
+        write_glow_icon(dir.join("icon_light.png"), 32)?;
+        Ok(())
+    }
+}
+
+fn write_checker(path: PathBuf, c1: [u8; 3], c2: [u8; 3], size: u32) -> Result<(), AssetError> {
+    let mut img = RgbaImage::new(size, size);
+    let tile = size / 8;
+    for y in 0..size {
+        for x in 0..size {
+            let pick = ((x / tile) + (y / tile)) % 2 == 0;
+            let c = if pick { c1 } else { c2 };
+            img.put_pixel(x, y, image::Rgba([c[0], c[1], c[2], 255]));
+        }
+    }
+    img.save(&path).map_err(|e| AssetError::Image(e.to_string()))?;
+    Ok(())
+}
+
+fn write_box(path: PathBuf, rgb: [u8; 3], size: u32) -> Result<(), AssetError> {
+    let mut img = RgbaImage::new(size, size);
+    for y in 0..size {
+        for x in 0..size {
+            let border = x < 2 || y < 2 || x >= size - 2 || y >= size - 2;
+            let alpha = if border { 255 } else { 200 };
+            img.put_pixel(x, y, image::Rgba([rgb[0], rgb[1], rgb[2], alpha]));
+        }
+    }
+    img.save(&path).map_err(|e| AssetError::Image(e.to_string()))?;
+    Ok(())
+}
+
+fn write_glow_icon(path: PathBuf, size: u32) -> Result<(), AssetError> {
+    let mut img = RgbaImage::new(size, size);
+    let cx = size as i32 / 2;
+    let cy = size as i32 / 2;
+    for y in 0..size {
+        for x in 0..size {
+            let dx = x as i32 - cx;
+            let dy = y as i32 - cy;
+            let d = ((dx * dx + dy * dy) as f32).sqrt();
+            if d < size as f32 / 2.0 {
+                let t = 1.0 - d / (size as f32 / 2.0);
+                let a = (255.0 * t) as u8;
+                img.put_pixel(x, y, image::Rgba([255, 230, 120, a]));
+            }
+        }
+    }
+    img.save(&path).map_err(|e| AssetError::Image(e.to_string()))?;
+    Ok(())
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AssetError {
+    #[error("file not found: {0:?}")]
+    NotFound(PathBuf),
+    #[error("image: {0}")]
+    Image(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_placeholder_pngs() {
+        let dir = tempfile::tempdir().unwrap();
+        PlaceholderAssets::write_all(dir.path()).unwrap();
+        assert!(dir.path().join("floor_stone.png").exists());
+    }
+}
