@@ -65,11 +65,11 @@ user-assets/backgrounds/
 
 See `user-assets/README.md`.
 
-## Third-party CC0 packs
+## Third-party art packs (CC0 / CC-BY)
 
-Kenney, Screaming Brain Studios, and Efilheim art lives in `assets/third-party/` (not Dungeondraft). Legal: **`THIRD_PARTY_NOTICES.md`** and **`LICENSES/`**. Usage: **`assets/third-party/README.md`**.
+Batch 1 (Kenney, Screaming Brain Studios, Efilheim) plus **Batch 2** free packs: **forest** (light/night/scary/magic), **cemetery**, **dungeon**, **castle**, **outdoor** — under `assets/third-party/`. Legal: **`THIRD_PARTY_NOTICES.md`**, **`LICENSES/MANIFEST.md`**, **`LICENSES/ATTRIBUTION.md`**. Usage and browser grouping: **`assets/third-party/README.md`**.
 
-**Quick play:** Asset browser → **Objects** → `Kenney: tableRound` or `Kenney SD: crate` → Object tool → click the map. Barrel-like prop: **`Kenney SD: crate`** (or **`Sample: barrel`** from test-pack). **Floors:** `Kenney: floorFull` or **SBS floors:** tiles (64×64). **Ever Rogue** sheets → **Maps** tab (tilesheet underlay).
+**Quick play:** Asset browser groups third-party assets (e.g. **Nature/Trees**, **Cemetery**, **Dungeon**). Legacy names still work: `Kenney: tableRound`, **SBS floors:**, **Maps** → Efilheim sheets.
 
 ## Windows release / portable app
 
@@ -141,7 +141,7 @@ See [packaging/README.md](packaging/README.md) for manual steps and Linux/macOS 
 | `crates/app` | `battlemap-studio` binary (egui shell) |
 | `assets/placeholders/` | CC0-style placeholder PNGs |
 | `assets/test-pack/` | SYNTX smoke-test maps, tiles, objects (see pack README) |
-| `assets/third-party/` | CC0 packs (Kenney, SBS, Efilheim) — see `assets/third-party/README.md` |
+| `assets/third-party/` | Free CC0/CC-BY packs (forest, cemetery, dungeon, castle, outdoor) — see `assets/third-party/README.md` |
 | `scripts/` | Portable packaging helpers |
 
 ## Clean-room statement

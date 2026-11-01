@@ -1,0 +1,32 @@
+Pack: kenney-roguelike-rpg
+Author: Kenney
+Source: https://opengameart.org/content/roguelikerpg-pack
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.
+
+----- Original license/readme file from the pack -----
+
+###############################################################################
+
+
+	Roguelike pack
+	by Kenney Vleugels for Kenney (www.kenney.nl)
+	with help by Lynn Evers (Twitter: @EversLynn)
+
+			------------------------------
+
+	License (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	You may use these graphics in personal and commercial projects.
+	Credit (Kenney or www.kenney.nl) would be nice but is not mandatory.
+
+			------------------------------
+
+	Donate:   http://donate.kenney.nl/
+	Request:  http://request.kenney.nl/
+
+
+###############################################################################

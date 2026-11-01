@@ -1,0 +1,31 @@
+Pack: kenney-tiny-farm
+Author: Kenney
+Source: https://kenney.nl/assets/tiny-farm
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.
+
+----- Original license/readme file from the pack -----
+	
+
+	Tiny Farm (1.0)
+
+	Created/distributed by Kenney (www.kenney.nl)
+	Creation date: 01-07-2026
+
+			------------------------------
+
+	License: (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	This content is free to use in personal, educational and commercial projects.
+	Support us by crediting Kenney or www.kenney.nl (this is not mandatory)
+
+			------------------------------
+
+	Donate:   http://support.kenney.nl
+	Patreon:  http://patreon.com/kenney/
+
+	Follow on Twitter for updates:
+	http://twitter.com/KenneyNL

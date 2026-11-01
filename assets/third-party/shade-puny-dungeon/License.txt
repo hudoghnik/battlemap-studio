@@ -1,0 +1,7 @@
+Pack: shade-puny-dungeon
+Author: Shade
+Source: https://opengameart.org/content/16x16-puny-dungeon-tileset
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.

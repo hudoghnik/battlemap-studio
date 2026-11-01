@@ -1,0 +1,17 @@
+Pack: freegamesprites-forest
+Author: FreeGameSprites
+Source: https://freegamesprites.itch.io/forest-pack
+License: CC0 (AI-assisted per itch disclosure)
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.
+
+----- Original license/readme file from the pack -----
+Creative Commons Zero v1.0 Universal (CC0 1.0)
+
+To the extent possible under law, FreeGameSprites has waived all copyright
+and related or neighboring rights to this asset pack. You can copy, modify,
+distribute and use the work, including for commercial purposes, all without
+asking permission. Attribution is appreciated but NOT required.
+
+Full legal text: https://creativecommons.org/publicdomain/zero/1.0/

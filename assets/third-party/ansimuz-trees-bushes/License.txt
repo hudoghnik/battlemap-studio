@@ -1,0 +1,15 @@
+Pack: ansimuz-trees-bushes
+Author: Luis Zuno (ansimuz)
+Source: https://opengameart.org/content/trees-bushes
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.
+
+----- Original license/readme file from the pack -----
+Artwork created by Luis Zuno (@ansimuz)
+
+License (CC0) You can copy, modify, distribute and perform the work, even for commercial purposes, all without asking permission: http://creativecommons.org/publicdomain/zero/1.0/
+
+Get more resources at ansimuz.com, Spread the word!
+

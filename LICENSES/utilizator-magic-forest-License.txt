@@ -1,0 +1,7 @@
+Pack: utilizator-magic-forest
+Author: utilizator2011
+Source: https://utilizator2011.itch.io/free-pixel-magic-forest-pack
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.

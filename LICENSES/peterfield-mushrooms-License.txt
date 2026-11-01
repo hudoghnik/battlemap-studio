@@ -1,0 +1,32 @@
+Pack: peterfield-mushrooms
+Author: peterfield2006
+Source: https://opengameart.org/content/mushroom-pixel-art-pack-32x32-free-game-assets
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.
+
+----- Original license/readme file from the pack -----
+Mushroom Sprite Pack 🍄
+-----------------------
+
+By Peter Field
+
+This pack includes 6 original 32x32 pixel art mushroom sprites in a "Mystic Forest" theme:
+- Red Mushroom
+- Orange Mushroom
+- Maroon Mushroom
+- Purple Mushroom
+- Light Red Mushroom
+- Dark Red Mushroom
+
+🎨 Color Palette: Muted and magical forest tones, perfect for fantasy or whimsical environments.
+
+🧙‍♂️ Format: PNG files, transparent background, 32x32 px
+
+🔓 License:
+These sprites are free to use in personal and commercial projects.
+Credit is appreciated but not required.
+
+Happy devving
+– Peter Field

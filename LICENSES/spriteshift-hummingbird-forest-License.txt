@@ -1,0 +1,31 @@
+Pack: spriteshift-hummingbird-forest
+Author: Spriteshift (@webox)
+Source: https://spriteshift.itch.io/the-blind-hummingbird-spritesheet
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.
+
+----- Original license/readme file from the pack -----
+
+The blind hummingbird forest set
+
+Created and distributed by Spriteshift (https://spriteshift.itch.io/)
+Created under CC0 License (Creative Commons Zero, CC0)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+This content is free to use in personal, educational and commercial projects.
+You can do whatever you want with this assets
+
+Supporting us is not mandatory, but really appreciated 
+just credit Spriteshift (https://spriteshift.itch.io/) 
+
+    
+Other ways for supporting us?
+
+Donate at:
+https://ko-fi.com/spriteshift
+https://cafecito.app/spriteshift
+
+Follow us on Twitter
+https://twitter.com/spriteshift

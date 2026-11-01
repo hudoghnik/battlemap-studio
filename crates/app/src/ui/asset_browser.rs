@@ -47,44 +47,88 @@ fn show_grid(app: &mut BattlemapApp, ui: &mut egui::Ui, kind: AssetKind) {
         return;
     }
 
-    egui::Grid::new("asset_thumbs")
-        .num_columns(3)
-        .spacing([8.0, 8.0])
-        .show(ui, |ui| {
-            for entry in &entries {
-                let selected = match kind {
-                    AssetKind::Floor => app.selected_floor_texture == entry.id,
-                    AssetKind::Object => app.selected_object_asset == entry.id,
-                    AssetKind::Background => app.doc.background.as_ref().map(|b| b.asset_id.as_str())
-                        == Some(entry.id.as_str()),
-                    AssetKind::Icon => false,
-                };
+    let mut groups: std::collections::BTreeMap<String, Vec<&AssetEntry>> =
+        std::collections::BTreeMap::new();
+    for entry in &entries {
+        let group = asset_browser_group(&entry.name);
+        groups.entry(group).or_default().push(entry);
+    }
 
-                ui.vertical(|ui| {
-                    let response = thumbnail_button(ui, &app.assets, entry, selected);
-                    if response.clicked() {
-                        match kind {
-                            AssetKind::Floor => {
-                                app.selected_floor_texture = entry.id.clone();
-                                app.tool = crate::canvas::ToolMode::FloorBrush;
-                            }
-                            AssetKind::Object => {
-                                app.selected_object_asset = entry.id.clone();
-                                app.tool = crate::canvas::ToolMode::Object;
-                            }
-                            AssetKind::Background => app.set_background_asset(&entry.id),
-                            AssetKind::Icon => {}
+    for (group, group_entries) in groups {
+        let n = group_entries.len();
+        let heading = if group == "Other" {
+            format!("Other ({n})")
+        } else {
+            format!("{group} ({n})")
+        };
+        egui::CollapsingHeader::new(heading)
+            .default_open(n <= 24)
+            .show(ui, |ui| {
+                egui::Grid::new(format!("asset_thumbs_{group}_{kind:?}"))
+                    .num_columns(3)
+                    .spacing([8.0, 8.0])
+                    .show(ui, |ui| {
+                        for entry in group_entries {
+                            let selected = match kind {
+                                AssetKind::Floor => app.selected_floor_texture == entry.id,
+                                AssetKind::Object => app.selected_object_asset == entry.id,
+                                AssetKind::Background => {
+                                    app.doc.background.as_ref().map(|b| b.asset_id.as_str())
+                                        == Some(entry.id.as_str())
+                                }
+                                AssetKind::Icon => false,
+                            };
+
+                            ui.vertical(|ui| {
+                                let response =
+                                    thumbnail_button(ui, &app.assets, entry, selected);
+                                if response.clicked() {
+                                    match kind {
+                                        AssetKind::Floor => {
+                                            app.selected_floor_texture = entry.id.clone();
+                                            app.tool = crate::canvas::ToolMode::FloorBrush;
+                                        }
+                                        AssetKind::Object => {
+                                            app.selected_object_asset = entry.id.clone();
+                                            app.tool = crate::canvas::ToolMode::Object;
+                                        }
+                                        AssetKind::Background => {
+                                            app.set_background_asset(&entry.id)
+                                        }
+                                        AssetKind::Icon => {}
+                                    }
+                                }
+                                ui.label(
+                                    egui::RichText::new(truncate(
+                                        asset_short_label(&entry.name),
+                                        16,
+                                    ))
+                                    .size(11.0)
+                                    .weak(),
+                                );
+                            });
+                            ui.end_row();
                         }
-                    }
-                    ui.label(
-                        egui::RichText::new(truncate(&entry.name, 14))
-                            .size(11.0)
-                            .weak(),
-                    );
-                });
-                ui.end_row();
-            }
-        });
+                    });
+            });
+    }
+}
+
+fn asset_browser_group(name: &str) -> String {
+    if let Some((group, _)) = name.split_once(": ") {
+        return group.to_string();
+    }
+    if let Some((group, _)) = name.split_once(':') {
+        return group.trim().to_string();
+    }
+    "Other".to_string()
+}
+
+fn asset_short_label(name: &str) -> &str {
+    name.split_once(": ")
+        .map(|(_, rest)| rest)
+        .or_else(|| name.split_once(':').map(|(_, rest)| rest.trim()))
+        .unwrap_or(name)
 }
 
 fn thumbnail_button(

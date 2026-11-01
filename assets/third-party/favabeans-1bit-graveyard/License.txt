@@ -1,0 +1,7 @@
+Pack: favabeans-1bit-graveyard
+Author: Fava Beans
+Source: https://opengameart.org/content/1-bit-graveyard-pixel-art-asset-pack
+License: CC0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (attribution not required; credit appreciated)
+License as stated on the source page at retrieval time.

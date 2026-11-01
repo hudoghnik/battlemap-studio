@@ -1,0 +1,7 @@
+Pack: warlock-tree-trunks-bushes
+Author: Warlock's Gauntlet team
+Source: https://opengameart.org/content/top-down-pixerly-tree-trunks-and-bushes
+License: CC-BY 3.0
+Retrieved: 2026-11-01 (Asia/Novosibirsk)
+Attribution REQUIRED: https://creativecommons.org/licenses/by/3.0/
+License as stated on the source page at retrieval time.
