@@ -14,12 +14,84 @@ pub enum AssetKind {
     Background,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetView {
+    TopDown,
+    ThreeQuarter,
+    #[default]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Footprint {
+    pub w: u32,
+    pub h: u32,
+}
+
+impl Default for Footprint {
+    fn default() -> Self {
+        Self { w: 1, h: 1 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FloorEdges {
+    #[serde(rename = "N")]
+    pub n: String,
+    #[serde(rename = "E")]
+    pub e: String,
+    #[serde(rename = "S")]
+    pub s: String,
+    #[serde(rename = "W")]
+    pub w: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AssetEntry {
     pub id: String,
     pub name: String,
     pub kind: AssetKind,
     pub path: PathBuf,
+    #[serde(default)]
+    pub view: AssetView,
+    #[serde(default)]
+    pub footprint: Footprint,
+    #[serde(default)]
+    pub edges: Option<FloorEdges>,
+    #[serde(default)]
+    pub material: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub pack_id: Option<String>,
+    #[serde(default)]
+    pub blocks_light: Option<bool>,
+    #[serde(default)]
+    pub cell_px: Option<u32>,
+}
+
+impl AssetEntry {
+    pub fn basic(id: String, name: String, kind: AssetKind, path: PathBuf) -> Self {
+        Self {
+            id,
+            name,
+            kind,
+            path,
+            view: AssetView::Unknown,
+            footprint: Footprint::default(),
+            edges: None,
+            material: None,
+            tags: Vec::new(),
+            pack_id: None,
+            blocks_light: None,
+            cell_px: None,
+        }
+    }
+
+    pub fn footprint_wh(&self) -> (u32, u32) {
+        (self.footprint.w.max(1), self.footprint.h.max(1))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -37,6 +109,7 @@ impl AssetCatalog {
         let mut cat = Self::new();
         cat.register_placeholders(assets_root);
         cat.register_test_pack(assets_root);
+        cat.register_asset_packs(assets_root);
         cat
     }
 
@@ -51,15 +124,7 @@ impl AssetCatalog {
         if !path.is_file() {
             return;
         }
-        self.entries.insert(
-            id.clone(),
-            AssetEntry {
-                id,
-                name,
-                kind,
-                path,
-            },
-        );
+        self.entries.insert(id.clone(), AssetEntry::basic(id, name, kind, path));
     }
 
     pub fn register_placeholders(&mut self, assets_root: &Path) {
@@ -76,12 +141,12 @@ impl AssetCatalog {
             let path = assets_root.join("assets/placeholders").join(file);
             self.entries.insert(
                 id.to_string(),
-                AssetEntry {
-                    id: id.to_string(),
-                    name: name.to_string(),
+                AssetEntry::basic(
+                    id.to_string(),
+                    name.to_string(),
                     kind,
                     path,
-                },
+                ),
             );
         }
     }
@@ -175,13 +240,90 @@ impl AssetCatalog {
         }
         self.entries.insert(
             id.to_string(),
-            AssetEntry {
-                id: id.to_string(),
-                name: name.to_string(),
-                kind,
-                path,
-            },
+            AssetEntry::basic(id.to_string(), name.to_string(), kind, path),
         );
+    }
+
+    /// Sidecar manifests under `assets/packs/<pack_id>/manifest.json`.
+    pub fn register_asset_packs(&mut self, assets_root: &Path) {
+        let packs_dir = assets_root.join("assets/packs");
+        let Ok(entries) = fs::read_dir(&packs_dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let manifest_path = path.join("manifest.json");
+            if manifest_path.is_file() {
+                if let Err(e) = self.load_pack_manifest(&manifest_path, &path) {
+                    eprintln!("[assets] pack {:?}: {e}", path.file_name());
+                }
+            }
+        }
+    }
+
+    fn load_pack_manifest(&mut self, manifest_path: &Path, pack_dir: &Path) -> Result<(), AssetError> {
+        let raw = fs::read_to_string(manifest_path)?;
+        let manifest: PackManifest = serde_json::from_str(&raw)
+            .map_err(|e| AssetError::Image(format!("manifest JSON: {e}")))?;
+        let pack_id = manifest.pack_id.clone();
+
+        for item in manifest.floors {
+            self.register_manifest_entry(&pack_id, pack_dir, item, AssetKind::Floor);
+        }
+        for item in manifest.objects {
+            self.register_manifest_entry(&pack_id, pack_dir, item, AssetKind::Object);
+        }
+        Ok(())
+    }
+
+    fn register_manifest_entry(
+        &mut self,
+        pack_id: &str,
+        pack_dir: &Path,
+        item: ManifestEntry,
+        default_kind: AssetKind,
+    ) {
+        let kind = match item.kind.as_deref() {
+            Some("Floor") => AssetKind::Floor,
+            Some("Object") => AssetKind::Object,
+            Some("Background") => AssetKind::Background,
+            Some("Icon") => AssetKind::Icon,
+            _ => default_kind,
+        };
+        let path = pack_dir.join(&item.path);
+        if !path.is_file() {
+            return;
+        }
+        let name = format!("{pack_id}: {}", item.id.replace('_', " "));
+        let view = parse_asset_view(item.view.as_deref());
+        let footprint = item.footprint.unwrap_or_default();
+        let entry = AssetEntry {
+            id: item.id,
+            name,
+            kind,
+            path,
+            view,
+            footprint,
+            edges: item.edges,
+            material: item.material,
+            tags: item.tags.unwrap_or_default(),
+            pack_id: Some(pack_id.to_string()),
+            blocks_light: item.blocks_light,
+            cell_px: item.cell_px,
+        };
+        self.entries.insert(entry.id.clone(), entry);
+    }
+
+    pub fn wang_floors_for_material<'a>(&'a self, material: &str) -> Vec<&'a AssetEntry> {
+        self.floors()
+            .filter(|e| {
+                e.edges.is_some()
+                    && e.material.as_deref() == Some(material)
+            })
+            .collect()
     }
 
     pub fn register_user_png(
@@ -229,6 +371,35 @@ impl AssetCatalog {
         let img = image::open(&entry.path).ok()?.to_rgba8();
         self.cache.borrow_mut().insert(entry.id.clone(), img.clone());
         Some(img)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PackManifest {
+    pack_id: String,
+    floors: Vec<ManifestEntry>,
+    objects: Vec<ManifestEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManifestEntry {
+    id: String,
+    kind: Option<String>,
+    view: Option<String>,
+    material: Option<String>,
+    edges: Option<FloorEdges>,
+    footprint: Option<Footprint>,
+    tags: Option<Vec<String>>,
+    path: String,
+    blocks_light: Option<bool>,
+    cell_px: Option<u32>,
+}
+
+fn parse_asset_view(s: Option<&str>) -> AssetView {
+    match s.unwrap_or("unknown").to_lowercase().as_str() {
+        "topdown" | "top_down" => AssetView::TopDown,
+        "three_quarter" | "threequarter" | "3/4" => AssetView::ThreeQuarter,
+        _ => AssetView::Unknown,
     }
 }
 
@@ -331,6 +502,26 @@ mod tests {
             assert!(cat.get("sample_floor_stone").is_some());
             assert!(cat.get("sample_chest").is_some());
             assert!(cat.get("sample_field_grass").is_some());
+        }
+    }
+
+    #[test]
+    fn registers_tavern_pilot_pack_when_present() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(|p| p.parent())
+            .expect("workspace root");
+        let cat = AssetCatalog::with_placeholders(root);
+        let manifest = root.join("assets/packs/tavern-pilot/manifest.json");
+        if manifest.is_file() {
+            let table = cat.get("tavern_table_2x1").expect("tavern table");
+            assert_eq!(table.view, AssetView::TopDown);
+            assert_eq!(table.footprint.w, 2);
+            assert_eq!(table.footprint.h, 1);
+            let wood = cat.get("wood_A_B_A_B").expect("wang floor");
+            assert!(wood.edges.is_some());
+            assert_eq!(wood.material.as_deref(), Some("wood"));
+            assert!(cat.wang_floors_for_material("wood").len() >= 8);
         }
     }
 }

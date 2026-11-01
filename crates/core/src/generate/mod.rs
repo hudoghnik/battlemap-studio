@@ -27,9 +27,10 @@ use connect::{
     apply_perimeter_walls, carve_graph, central_path_cells, fence_yard, place_doors_on_connections,
 };
 use fill::{
-    density_multiplier, ensure_passable, fill_floors, fill_outdoor_floor, paint_path,
-    place_object_at, place_torch_lights, reserve_corridor_center, role_object_budget,
-    scatter_in_room, scatter_outdoor,
+    density_multiplier, ensure_passable, fill_floors, fill_floors_wang, fill_outdoor_floor,
+    paint_path, place_object_at, place_object_at_origin, place_torch_lights, prefer_asset,
+    reserve_corridor_center, role_object_budget, scatter_in_room, scatter_outdoor,
+    can_place_footprint_at,
 };
 use layout::{build_layout, open_yard};
 
@@ -91,7 +92,7 @@ fn generate_indoor_skeleton(
     apply_perimeter_walls(doc, &carved.walkable);
     place_doors_on_connections(doc, &graph, &carved.walkable, rng, 0);
     scatter_role_props(doc, &graph, &carved, params, catalog, rng);
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -107,13 +108,15 @@ fn generate_tavern(
     if carved.walkable.is_empty() {
         return Err(GenerateError::EmptyMap);
     }
-    let floor = pick_floor(
-        catalog,
-        "Kenney",
-        &["wood", "plank"],
-        "sample_floor_wood",
-    );
-    fill_floors(doc, &carved, &floor, None, rng);
+    if !fill_floors_wang(doc, &carved, catalog, "wood", rng) {
+        let floor = pick_floor(
+            catalog,
+            "Tavern",
+            &["wood", "plank"],
+            "sample_floor_wood",
+        );
+        fill_floors(doc, &carved, &floor, None, rng);
+    }
     apply_perimeter_walls(doc, &carved.walkable);
     place_doors_on_connections(doc, &graph, &carved.walkable, rng, 0);
 
@@ -123,57 +126,72 @@ fn generate_tavern(
     let catalog_ref = catalog;
     scatter_in_room(
         doc,
+        catalog,
         &graph,
         &carved,
         graph.rooms.len().saturating_sub(1).min(1),
         tables,
-        &|_| pick_object(catalog_ref, "Kenney", &["table"]),
+        &|_| prefer_asset(catalog_ref, "tavern_table_2x1", "Tavern", &["table"]),
         &reserved,
         rng,
     );
     for _ in 0..tables * tp.chairs_per_table.min(4) as usize {
-        if let Some(id) = pick_object(catalog, "Kenney", &["chair", "stool"]) {
+        if let Some(id) = prefer_asset(catalog, "tavern_chair_1x1", "Tavern", &["chair", "stool"]) {
             let room = graph.rooms.first().map(|r| r.center()).unwrap_or(GridPoint::new(2, 2));
             place_object_at(
                 doc,
+                catalog,
                 &id,
-                room.x as f32 + rng.gen_range_i32(0..=2) as f32,
-                room.y as f32 + rng.gen_range_i32(0..=2) as f32,
+                room.x as f32 + rng.gen_range_i32(0..=2) as f32 + 0.5,
+                room.y as f32 + rng.gen_range_i32(0..=2) as f32 + 0.5,
                 rng,
             );
         }
     }
     if tp.bar {
-        if let Some(id) = pick_object(catalog, "Kenney", &["counter", "bar", "table"]) {
+        if let Some(id) =
+            prefer_asset(catalog, "tavern_table_2x1", "Tavern", &["counter", "bar", "table"])
+        {
             let hub = graph.rooms.first().map(|r| r.center()).unwrap_or(GridPoint::new(1, 1));
-            place_object_at(doc, &id, hub.x as f32, hub.y as f32 - 1.0, rng);
+            let ox = hub.x - 1;
+            let oy = hub.y - 1;
+            if can_place_footprint_at(doc, &carved, &reserved, &HashSet::new(), ox, oy, 2, 1) {
+                place_object_at_origin(doc, catalog, &id, ox, oy, rng);
+            }
         }
     }
     if tp.hearth {
-        if let Some(id) = pick_object(catalog, "", &["fire", "fireplace", "campfire", "hearth"]) {
+        if let Some(id) =
+            prefer_asset(catalog, "tavern_hearth_2x2", "Tavern", &["fire", "fireplace", "hearth"])
+        {
             let c = graph.rooms[0].center();
-            place_object_at(doc, &id, c.x as f32 - 1.0, c.y as f32, rng);
-            doc.lights.push(crate::map::LightSource {
-                id: crate::map::ObjectId::new_v4(),
-                x: c.x as f32 - 0.5,
-                y: c.y as f32 + 0.5,
-                radius: 4.0,
-                color_rgb: [255, 180, 80],
-                intensity: 1.0,
-            });
+            let ox = c.x - 1;
+            let oy = c.y - 1;
+            if can_place_footprint_at(doc, &carved, &reserved, &HashSet::new(), ox, oy, 2, 2) {
+                place_object_at_origin(doc, catalog, &id, ox, oy, rng);
+                doc.lights.push(crate::map::LightSource {
+                    id: crate::map::ObjectId::new_v4(),
+                    x: ox as f32 + 1.0,
+                    y: oy as f32 + 1.0,
+                    radius: 4.0,
+                    color_rgb: [255, 180, 80],
+                    intensity: 1.0,
+                });
+            }
         }
     }
     scatter_in_room(
         doc,
+        catalog,
         &graph,
         &carved,
         0,
         4,
-        &|_| pick_object(catalog_ref, "Kenney", &["barrel"]),
+        &|_| prefer_asset(catalog_ref, "tavern_barrel_1x1", "Tavern", &["barrel"]),
         &reserved,
         rng,
     );
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -194,6 +212,7 @@ fn generate_cemetery(
     let catalog_ref = catalog;
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         cp.gravestones.clamp(4, 80) as usize,
         &|_| pick_object(catalog_ref, "Cemetery", &["stone", "grave", "tomb", "cross"]),
@@ -202,6 +221,7 @@ fn generate_cemetery(
     );
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         cp.mausoleums.clamp(0, 4) as usize,
         &|_| pick_object(catalog_ref, "Cemetery", &["mausoleum", "crypt", "altar", "statue"]),
@@ -210,13 +230,14 @@ fn generate_cemetery(
     );
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         cp.trees.clamp(0, 20) as usize,
         &|_| pick_object(catalog_ref, "Nature/Trees", &["tree"]),
         &HashSet::new(),
         rng,
     );
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -239,6 +260,7 @@ fn generate_clearing(
     let catalog_ref = catalog;
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         cp.bushes.clamp(0, 60) as usize,
         &|_| pick_object(catalog_ref, "Nature/Plants", &["bush", "fern", "plant"]),
@@ -247,6 +269,7 @@ fn generate_clearing(
     );
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         cp.trees.clamp(0, 40) as usize,
         &|_| pick_object(catalog_ref, "Nature/Trees", &["tree"]),
@@ -255,13 +278,14 @@ fn generate_clearing(
     );
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         cp.rocks.clamp(0, 20) as usize,
         &|_| pick_object(catalog_ref, "Nature/Rocks", &["rock", "stone", "boulder"]),
         &HashSet::new(),
         rng,
     );
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -301,6 +325,7 @@ fn generate_dungeon(
         };
         scatter_in_room(
             doc,
+            catalog,
             &graph,
             &carved,
             i,
@@ -312,13 +337,14 @@ fn generate_dungeon(
     }
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         params.dungeon.pillars.min(16) as usize,
         &|_| pick_object(catalog_ref, "Dungeon", &["pillar", "column"]),
         &HashSet::new(),
         rng,
     );
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -338,6 +364,7 @@ fn generate_house(
     let catalog_ref = catalog;
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         params.house.beds.min(4) as usize,
         &|_| pick_object(catalog_ref, "Dungeon", &["bed"]),
@@ -346,6 +373,7 @@ fn generate_house(
     );
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         params.house.tables.min(4) as usize,
         &|_| pick_object(catalog_ref, "Dungeon", &["table"]),
@@ -356,6 +384,7 @@ fn generate_house(
         let yard = open_yard(doc.width, doc.height);
         scatter_outdoor(
             doc,
+            catalog,
             &carved,
             6,
             &|_| pick_object(catalog_ref, "Nature/Plants", &["bush", "plant"]),
@@ -364,7 +393,7 @@ fn generate_house(
         );
         let _ = yard;
     }
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -398,6 +427,7 @@ fn generate_castle(
     let catalog_ref = catalog;
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         params.castle.tables.min(6) as usize,
         &|_| pick_object(catalog_ref, "Castle", &["table"]),
@@ -406,6 +436,7 @@ fn generate_castle(
     );
     scatter_outdoor(
         doc,
+        catalog,
         &carved,
         params.castle.banners.min(8) as usize,
         &|_| pick_object(catalog_ref, "Castle", &["banner", "flag"]),
@@ -420,10 +451,10 @@ fn generate_castle(
             _ => GridPoint::new(doc.width as i32 - 3, doc.height as i32 - 3),
         };
         if let Some(id) = pick_object(catalog, "Castle", &["tower", "column", "pillar"]) {
-            place_object_at(doc, &id, corner.x as f32, corner.y as f32, rng);
+            place_object_at(doc, catalog, &id, corner.x as f32, corner.y as f32, rng);
         }
     }
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -456,18 +487,18 @@ fn generate_arena(
         let asset = pick_object(catalog, "Outdoor", &["crate", "barrel", "rock", "bush"])
             .or_else(|| pick_object(catalog, "Nature/Rocks", &["rock"]));
         if let Some(id) = asset {
-            place_object_at(doc, &id, rx, ry, rng);
-            place_object_at(doc, &id, 2.0 * cx - rx, 2.0 * cy - ry, rng);
+            place_object_at(doc, catalog, &id, rx, ry, rng);
+            place_object_at(doc, catalog, &id, 2.0 * cx - rx, 2.0 * cy - ry, rng);
         }
     }
     if params.arena.pillars {
         for dx in [-1, 1] {
             if let Some(id) = pick_object(catalog, "Dungeon", &["pillar", "column"]) {
-                place_object_at(doc, &id, cx + dx as f32 * 3.0, cy, rng);
+                place_object_at(doc, catalog, &id, cx + dx as f32 * 3.0, cy, rng);
             }
         }
     }
-    ensure_passable(doc, &carved);
+    ensure_passable(doc, &carved, catalog);
     Ok(())
 }
 
@@ -484,6 +515,7 @@ fn scatter_role_props(
         let n = role_object_budget(room.role, params.density);
         scatter_in_room(
             doc,
+            catalog,
             graph,
             carved,
             i,
@@ -553,12 +585,14 @@ mod tests {
 
     #[test]
     fn tavern_places_tables() {
+        let cat = catalog();
         let doc = gen_with_preset(GeneratePreset::Tavern, "tavern-smoke");
         assert!(
             doc.objects.len() >= 3,
             "tavern objects={}",
             doc.objects.len()
         );
+        let has_pilot = cat.get("tavern_table_2x1").is_some();
         for obj in &doc.objects {
             let id = obj.asset_id.to_lowercase();
             assert!(
@@ -576,25 +610,57 @@ mod tests {
                 "tavern must not use B&W scribble sprite: {}",
                 obj.asset_id
             );
+            if has_pilot {
+                assert!(
+                    !id.contains("sample_table") && !id.contains("kenney_furn"),
+                    "tavern pilot should not use legacy table: {}",
+                    obj.asset_id
+                );
+            }
         }
-        const TABLE_IDS: [&str; 3] = ["sample_table", "kenney_furn_tableround", "obj_table"];
-        assert!(
-            doc.objects
+        if has_pilot {
+            assert!(
+                doc.objects
+                    .iter()
+                    .any(|o| o.asset_id == "tavern_table_2x1"),
+                "expected tavern_table_2x1 among {:?}",
+                doc.objects.iter().map(|o| &o.asset_id).collect::<Vec<_>>()
+            );
+            let floor_ids: HashSet<String> = doc
+                .floor
                 .iter()
-                .any(|o| TABLE_IDS.contains(&o.asset_id.as_str())),
-            "expected a table sprite among {:?}",
-            doc.objects.iter().map(|o| &o.asset_id).collect::<Vec<_>>()
-        );
-        let floor = doc
-            .floor
-            .iter()
-            .find_map(|(_, c)| c.texture_asset.as_deref())
-            .expect("tavern floor");
-        let fl = floor.to_lowercase();
-        assert!(
-            fl.contains("wood") || fl.contains("plank"),
-            "tavern floor should be wood/plank, got {floor}"
-        );
+                .filter_map(|(_, c)| c.texture_asset.clone())
+                .collect();
+            assert!(
+                floor_ids.len() >= 2,
+                "wang wood should use multiple tiles, got {:?}",
+                floor_ids
+            );
+            assert!(
+                floor_ids.iter().all(|id| id.starts_with("wood_")),
+                "expected wang wood ids, got {:?}",
+                floor_ids
+            );
+        } else {
+            const TABLE_IDS: [&str; 3] = ["sample_table", "kenney_furn_tableround", "obj_table"];
+            assert!(
+                doc.objects
+                    .iter()
+                    .any(|o| TABLE_IDS.contains(&o.asset_id.as_str())),
+                "expected a table sprite among {:?}",
+                doc.objects.iter().map(|o| &o.asset_id).collect::<Vec<_>>()
+            );
+            let floor = doc
+                .floor
+                .iter()
+                .find_map(|(_, c)| c.texture_asset.as_deref())
+                .expect("tavern floor");
+            let fl = floor.to_lowercase();
+            assert!(
+                fl.contains("wood") || fl.contains("plank"),
+                "tavern floor should be wood/plank, got {floor}"
+            );
+        }
     }
 
     #[test]

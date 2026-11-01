@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "pack_id": "tavern-pilot",
+  "cell_px": 128,
+  "view_default": "topdown",
+  "floors": [
+    {
+      "id": "wood_A_A_A_A",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "A",
+        "E": "A",
+        "S": "A",
+        "W": "A"
+      },
+      "path": "floors/wood/wood_A_A_A_A.png",
+      "cell_px": 128
+    },
+    {
+      "id": "wood_A_B_A_B",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "A",
+        "E": "B",
+        "S": "A",
+        "W": "B"
+      },
+      "path": "floors/wood/wood_A_B_A_B.png",
+      "cell_px": 128
+    },
+    {
+      "id": "wood_B_A_B_A",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "B",
+        "E": "A",
+        "S": "B",
+        "W": "A"
+      },
+      "path": "floors/wood/wood_B_A_B_A.png",
+      "cell_px": 128
+    },
+    {
+      "id": "wood_B_B_B_B",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "B",
+        "E": "B",
+        "S": "B",
+        "W": "B"
+      },
+      "path": "floors/wood/wood_B_B_B_B.png",
+      "cell_px": 128
+    },
+    {
+      "id": "wood_A_C_A_C",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "A",
+        "E": "C",
+        "S": "A",
+        "W": "C"
+      },
+      "path": "floors/wood/wood_A_C_A_C.png",
+      "cell_px": 128
+    },
+    {
+      "id": "wood_C_A_C_A",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "C",
+        "E": "A",
+        "S": "C",
+        "W": "A"
+      },
+      "path": "floors/wood/wood_C_A_C_A.png",
+      "cell_px": 128
+    },
+    {
+      "id": "wood_B_C_B_C",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "B",
+        "E": "C",
+        "S": "B",
+        "W": "C"
+      },
+      "path": "floors/wood/wood_B_C_B_C.png",
+      "cell_px": 128
+    },
+    {
+      "id": "wood_C_B_C_B",
+      "kind": "Floor",
+      "view": "topdown",
+      "material": "wood",
+      "edges": {
+        "N": "C",
+        "E": "B",
+        "S": "C",
+        "W": "B"
+      },
+      "path": "floors/wood/wood_C_B_C_B.png",
+      "cell_px": 128
+    }
+  ],
+  "objects": [
+    {
+      "id": "tavern_table_2x1",
+      "kind": "Object",
+      "view": "topdown",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "tags": [
+        "table",
+        "furniture",
+        "tavern"
+      ],
+      "path": "objects/tavern_table_2x1.png",
+      "blocks_light": false,
+      "cell_px": 128
+    },
+    {
+      "id": "tavern_barrel_1x1",
+      "kind": "Object",
+      "view": "topdown",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "tags": [
+        "barrel",
+        "furniture",
+        "tavern"
+      ],
+      "path": "objects/tavern_barrel_1x1.png",
+      "blocks_light": true,
+      "cell_px": 128
+    },
+    {
+      "id": "tavern_chair_1x1",
+      "kind": "Object",
+      "view": "topdown",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "tags": [
+        "chair",
+        "furniture",
+        "tavern"
+      ],
+      "path": "objects/tavern_chair_1x1.png",
+      "blocks_light": false,
+      "cell_px": 128
+    },
+    {
+      "id": "tavern_hearth_2x2",
+      "kind": "Object",
+      "view": "topdown",
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "tags": [
+        "hearth",
+        "fireplace",
+        "fire",
+        "tavern"
+      ],
+      "path": "objects/tavern_hearth_2x2.png",
+      "blocks_light": true,
+      "cell_px": 128
+    }
+  ],
+  "notes": "Placeholder geometry until Comfy restyles. Edge codes A/B/C; adjacent cells must match E\u2194W and S\u2194N."
+}

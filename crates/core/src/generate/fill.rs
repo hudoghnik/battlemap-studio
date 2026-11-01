@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 
-use crate::assets::{AssetCatalog, AssetEntry, AssetKind};
+use crate::assets::{AssetCatalog, AssetEntry, AssetKind, AssetView, FloorEdges};
 use crate::map::{FloorCell, GridPoint, LightSource, MapDocument, MapObject, ObjectId};
 
 use super::connect::{room_at, CarvedMap};
@@ -110,6 +110,7 @@ fn entry_stem(entry: &AssetEntry) -> String {
         "sample_",
         "obj_",
         "kenney_sbs_",
+        "tavern_",
     ] {
         if let Some(rest) = id.strip_prefix(prefix) {
             return rest.to_string();
@@ -145,12 +146,24 @@ fn asset_score(
 
     if id.starts_with("sample_") {
         score += 14;
+    } else if id.starts_with("tavern_") {
+        score += 22;
     } else if id.starts_with("obj_") {
         score += 6;
     } else if id.starts_with("kenney_scribble_") || id.contains("scribble") {
         score -= 14;
     } else if id.starts_with("kenney_furn_") {
         score -= 2;
+    }
+
+    if entry.view == AssetView::TopDown {
+        score += 18;
+    } else if entry.view == AssetView::ThreeQuarter {
+        score -= 8;
+    }
+
+    if entry.pack_id.as_deref() == Some("tavern-pilot") {
+        score += 16;
     }
 
     if id.contains("tableround") || stem.contains("tableround") {
@@ -259,6 +272,11 @@ fn group_hit(entry: &AssetEntry, group_prefix: &str) -> bool {
         "Field" => id == "floor_grass" || (name.contains("grass") && entry.kind == AssetKind::Floor),
         "Outdoor" => name.starts_with("outdoor"),
         "Kenney" => entry.name.starts_with("Kenney:") || id.starts_with("kenney"),
+        "Tavern" => {
+            id.starts_with("tavern_")
+                || entry.pack_id.as_deref() == Some("tavern-pilot")
+                || entry.tags.iter().any(|t| t == "tavern")
+        }
         _ => id.contains(&group_prefix.to_lowercase()) || name.contains(&group_prefix.to_lowercase()),
     }
 }
@@ -274,16 +292,21 @@ fn object_hard_fallback(catalog: &AssetCatalog, keywords: &[&str]) -> Option<Str
     };
 
     if want("table") {
-        return try_ids(&["sample_table", "kenney_furn_tableround", "obj_table"]);
+        return try_ids(&[
+            "tavern_table_2x1",
+            "sample_table",
+            "kenney_furn_tableround",
+            "obj_table",
+        ]);
     }
     if want("chair") || want("stool") {
-        return try_ids(&["obj_chair"]);
+        return try_ids(&["tavern_chair_1x1", "obj_chair"]);
     }
     if want("barrel") {
-        return try_ids(&["sample_barrel", "obj_barrel"]);
+        return try_ids(&["tavern_barrel_1x1", "sample_barrel", "obj_barrel"]);
     }
     if want("fire") || want("fireplace") || want("campfire") || want("hearth") {
-        return try_ids(&["sample_campfire"]);
+        return try_ids(&["tavern_hearth_2x2", "sample_campfire"]);
     }
     if want("bush") || want("plant") || want("fern") {
         return try_ids(&["sample_bush"]);
@@ -304,7 +327,7 @@ fn object_hard_fallback(catalog: &AssetCatalog, keywords: &[&str]) -> Option<Str
         return try_ids(&["sample_column"]);
     }
     if want("counter") || want("bar") {
-        return try_ids(&["sample_table", "obj_table"]);
+        return try_ids(&["tavern_table_2x1", "sample_table", "obj_table"]);
     }
     None
 }
@@ -341,6 +364,159 @@ pub fn fill_floors(
         }
         doc.set_floor_cell(*p, cell.clone());
     }
+}
+
+/// Paint walkable cells using Wang edge matching for `material` (e.g. `"wood"`).
+pub fn fill_floors_wang(
+    doc: &mut MapDocument,
+    carved: &CarvedMap,
+    catalog: &AssetCatalog,
+    material: &str,
+    rng: &mut Rng,
+) -> bool {
+    let pool: Vec<&AssetEntry> = catalog.wang_floors_for_material(material);
+    if pool.is_empty() {
+        return false;
+    }
+    let mut cells: Vec<_> = carved.walkable.iter().copied().collect();
+    cells.sort_by_key(|p| (p.y, p.x));
+    for p in cells {
+        let candidates = wang_floor_candidates(catalog, &pool, doc, p);
+        let pick = if candidates.is_empty() {
+            rng.pick(&pool).expect("non-empty pool").id.clone()
+        } else {
+            rng.pick(&candidates)
+                .expect("non-empty candidates")
+                .id
+                .clone()
+        };
+        doc.set_floor_cell(
+            p,
+            FloorCell {
+                texture_asset: Some(pick),
+                color_rgb: [50, 55, 65],
+            },
+        );
+    }
+    true
+}
+
+pub fn wang_floor_candidates<'a>(
+    catalog: &AssetCatalog,
+    pool: &'a [&'a AssetEntry],
+    doc: &MapDocument,
+    p: GridPoint,
+) -> Vec<&'a AssetEntry> {
+    let mut required: [Option<String>; 4] = [None, None, None, None];
+    let neighbors = [
+        (GridPoint::new(p.x, p.y - 1), 0usize, 's'),
+        (GridPoint::new(p.x + 1, p.y), 1, 'w'),
+        (GridPoint::new(p.x, p.y + 1), 2, 'n'),
+        (GridPoint::new(p.x - 1, p.y), 3, 'e'),
+    ];
+    for (np, idx, opposite) in neighbors {
+        let Some(cell) = doc.floor_cell(np) else {
+            continue;
+        };
+        let Some(tex_id) = cell.texture_asset.as_deref() else {
+            continue;
+        };
+        let Some(entry) = catalog.get(tex_id) else {
+            continue;
+        };
+        let Some(edges) = &entry.edges else {
+            continue;
+        };
+        required[idx] = Some(edge_code(edges, opposite));
+    }
+
+    pool.iter()
+        .copied()
+        .filter(|tile| {
+            let Some(edges) = &tile.edges else {
+                return false;
+            };
+            wang_tile_matches(edges, &required)
+        })
+        .collect()
+}
+
+fn edge_code(edges: &FloorEdges, side: char) -> String {
+    match side {
+        'n' => edges.n.clone(),
+        'e' => edges.e.clone(),
+        's' => edges.s.clone(),
+        'w' => edges.w.clone(),
+        _ => String::new(),
+    }
+}
+
+fn wang_tile_matches(tile: &FloorEdges, required: &[Option<String>; 4]) -> bool {
+    let ours = [&tile.n, &tile.e, &tile.s, &tile.w];
+    for (mine, need) in ours.iter().zip(required.iter()) {
+        if let Some(code) = need {
+            if *mine != code {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+pub fn occupied_cells_at_origin(ox: i32, oy: i32, w: u32, h: u32) -> Vec<GridPoint> {
+    let mut out = Vec::with_capacity((w * h) as usize);
+    for dy in 0..h as i32 {
+        for dx in 0..w as i32 {
+            out.push(GridPoint::new(ox + dx, oy + dy));
+        }
+    }
+    out
+}
+
+pub fn occupied_cells_for_object(
+    catalog: &AssetCatalog,
+    obj: &MapObject,
+) -> Vec<GridPoint> {
+    let (w, h) = catalog
+        .get(&obj.asset_id)
+        .map(|e| e.footprint_wh())
+        .unwrap_or((1, 1));
+    let ox = (obj.x - w as f32 / 2.0).floor() as i32;
+    let oy = (obj.y - h as f32 / 2.0).floor() as i32;
+    occupied_cells_at_origin(ox, oy, w, h)
+}
+
+pub fn can_place_footprint_at(
+    doc: &MapDocument,
+    carved: &CarvedMap,
+    reserved: &HashSet<GridPoint>,
+    blocked: &HashSet<GridPoint>,
+    ox: i32,
+    oy: i32,
+    w: u32,
+    h: u32,
+) -> bool {
+    for p in occupied_cells_at_origin(ox, oy, w, h) {
+        if !doc.cell_in_bounds(p) || !carved.walkable.contains(&p) {
+            return false;
+        }
+        if reserved.contains(&p) || blocked.contains(&p) {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn prefer_asset(
+    catalog: &AssetCatalog,
+    preferred_id: &str,
+    group_prefix: &str,
+    keywords: &[&str],
+) -> Option<String> {
+    if catalog.get(preferred_id).is_some() {
+        return Some(preferred_id.to_string());
+    }
+    pick_object(catalog, group_prefix, keywords)
 }
 
 pub fn fill_outdoor_floor(doc: &mut MapDocument, floor_id: &str) {
@@ -388,11 +564,16 @@ pub fn role_object_budget(role: RoomRole, density: Density) -> usize {
 
 pub fn place_object_at(
     doc: &mut MapDocument,
+    catalog: &AssetCatalog,
     asset_id: &str,
     x: f32,
     y: f32,
     rng: &mut Rng,
 ) {
+    let blocks = catalog
+        .get(asset_id)
+        .and_then(|e| e.blocks_light)
+        .unwrap_or(false);
     doc.objects.push(MapObject {
         id: ObjectId::new_v4(),
         asset_id: asset_id.to_string(),
@@ -400,12 +581,30 @@ pub fn place_object_at(
         y,
         rotation: rng.gen_range_i32(0..=3) as f32 * std::f32::consts::FRAC_PI_2,
         scale: 1.0,
-        blocks_light: false,
+        blocks_light: blocks,
     });
+}
+
+pub fn place_object_at_origin(
+    doc: &mut MapDocument,
+    catalog: &AssetCatalog,
+    asset_id: &str,
+    ox: i32,
+    oy: i32,
+    rng: &mut Rng,
+) {
+    let (w, h) = catalog
+        .get(asset_id)
+        .map(|e| e.footprint_wh())
+        .unwrap_or((1, 1));
+    let cx = ox as f32 + w as f32 / 2.0;
+    let cy = oy as f32 + h as f32 / 2.0;
+    place_object_at(doc, catalog, asset_id, cx, cy, rng);
 }
 
 pub fn scatter_in_room(
     doc: &mut MapDocument,
+    catalog: &AssetCatalog,
     graph: &RoomGraph,
     carved: &CarvedMap,
     room_idx: usize,
@@ -428,15 +627,31 @@ pub fn scatter_in_room(
         }
     }
     rng.shuffle(&mut candidates);
-    for p in candidates.into_iter().take(count) {
-        if let Some(id) = asset_pick(rng) {
-            place_object_at(doc, &id, p.x as f32 + 0.5, p.y as f32 + 0.5, rng);
+    let mut blocked = HashSet::new();
+    let mut placed = 0usize;
+    for p in candidates {
+        if placed >= count {
+            break;
         }
+        let Some(id) = asset_pick(rng) else {
+            continue;
+        };
+        let (w, h) = catalog
+            .get(&id)
+            .map(|e| e.footprint_wh())
+            .unwrap_or((1, 1));
+        if !can_place_footprint_at(doc, carved, reserved, &blocked, p.x, p.y, w, h) {
+            continue;
+        }
+        place_object_at_origin(doc, catalog, &id, p.x, p.y, rng);
+        blocked.extend(occupied_cells_at_origin(p.x, p.y, w, h));
+        placed += 1;
     }
 }
 
 pub fn scatter_outdoor(
     doc: &mut MapDocument,
+    catalog: &AssetCatalog,
     carved: &CarvedMap,
     count: usize,
     asset_pick: &dyn Fn(&mut Rng) -> Option<String>,
@@ -450,10 +665,27 @@ pub fn scatter_outdoor(
         .filter(|p| !reserved.contains(p))
         .collect();
     rng.shuffle(&mut candidates);
-    for p in candidates.into_iter().take(count) {
-        if let Some(id) = asset_pick(rng) {
-            place_object_at(doc, &id, p.x as f32 + 0.5, p.y as f32 + 0.5, rng);
+    let mut blocked = HashSet::new();
+    let mut placed = 0usize;
+    for p in candidates {
+        if placed >= count {
+            break;
         }
+        let Some(id) = asset_pick(rng) else {
+            continue;
+        };
+        let (w, h) = catalog
+            .get(&id)
+            .map(|e| e.footprint_wh())
+            .unwrap_or((1, 1));
+        let ox = p.x - (w as i32 - 1) / 2;
+        let oy = p.y - (h as i32 - 1) / 2;
+        if !can_place_footprint_at(doc, carved, reserved, &blocked, ox, oy, w, h) {
+            continue;
+        }
+        place_object_at_origin(doc, catalog, &id, ox, oy, rng);
+        blocked.extend(occupied_cells_at_origin(ox, oy, w, h));
+        placed += 1;
     }
 }
 
@@ -481,13 +713,12 @@ pub fn reserve_corridor_center(walkable: &HashSet<GridPoint>, graph: &RoomGraph)
     reserved
 }
 
-/// Drop props placed outside the carved walkable area (invalid coords).
-pub fn ensure_passable(doc: &mut MapDocument, carved: &CarvedMap) {
-    let w = doc.width as i32;
-    let h = doc.height as i32;
+/// Drop props whose footprint leaves the carved walkable area.
+pub fn ensure_passable(doc: &mut MapDocument, carved: &CarvedMap, catalog: &AssetCatalog) {
     doc.objects.retain(|obj| {
-        let p = GridPoint::new(obj.x.floor() as i32, obj.y.floor() as i32);
-        p.x >= 0 && p.y >= 0 && p.x < w && p.y < h && carved.walkable.contains(&p)
+        occupied_cells_for_object(catalog, obj)
+            .iter()
+            .all(|p| carved.walkable.contains(p))
     });
 }
 
@@ -517,12 +748,12 @@ mod tests {
 
     #[test]
     fn keyword_match_finds_table() {
-        let e = AssetEntry {
-            id: "kenney_scribble_table".into(),
-            name: "Dungeon: table".into(),
-            kind: AssetKind::Object,
-            path: std::path::PathBuf::from("."),
-        };
+        let e = AssetEntry::basic(
+            "kenney_scribble_table".into(),
+            "Dungeon: table".into(),
+            AssetKind::Object,
+            std::path::PathBuf::from("."),
+        );
         assert!(keyword_match(&e, &["table"]));
     }
 
@@ -533,33 +764,61 @@ mod tests {
             walkable: HashSet::from([GridPoint::new(3, 3), GridPoint::new(4, 4)]),
             room_of: vec![],
         };
-        place_object_at(&mut doc, "obj_table", 3.5, 3.5, &mut Rng::from_u64(1));
-        place_object_at(&mut doc, "obj_chair", 9.5, 9.5, &mut Rng::from_u64(2));
-        ensure_passable(&mut doc, &carved);
+        let cat = AssetCatalog::new();
+        place_object_at(&mut doc, &cat, "obj_table", 3.5, 3.5, &mut Rng::from_u64(1));
+        place_object_at(&mut doc, &cat, "obj_chair", 9.5, 9.5, &mut Rng::from_u64(2));
+        ensure_passable(&mut doc, &carved, &cat);
         assert_eq!(doc.objects.len(), 1);
         assert_eq!(doc.objects[0].asset_id, "obj_table");
     }
 
     #[test]
+    fn wang_tile_matches_neighbor_south_edge() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(|p| p.parent())
+            .expect("workspace");
+        let cat = AssetCatalog::with_placeholders(root);
+        if cat.get("wood_A_B_A_B").is_none() {
+            return;
+        }
+        let mut doc = MapDocument::new("w", 4, 4).unwrap();
+        doc.set_floor_cell(
+            GridPoint::new(1, 0),
+            FloorCell {
+                texture_asset: Some("wood_A_B_A_B".into()),
+                color_rgb: [0, 0, 0],
+            },
+        );
+        let pool = cat.wang_floors_for_material("wood");
+        let candidates = wang_floor_candidates(&cat, &pool, &doc, GridPoint::new(1, 1));
+        assert!(
+            candidates.iter().all(|t| t.edges.as_ref().unwrap().n == "A"),
+            "south neighbor S=A requires tile N=A"
+        );
+        assert!(!candidates.is_empty());
+    }
+
+    #[test]
     fn asset_score_prefers_sample_table_over_scribble() {
-        let scribble = AssetEntry {
-            id: "kenney_scribble_table".into(),
-            name: "Dungeon: table".into(),
-            kind: AssetKind::Object,
-            path: std::path::PathBuf::from("."),
-        };
-        let sample = AssetEntry {
-            id: "sample_table".into(),
-            name: "Sample: table".into(),
-            kind: AssetKind::Object,
-            path: std::path::PathBuf::from("."),
-        };
-        let cabinet = AssetEntry {
-            id: "kenney_furn_cabinetbeddrawertable".into(),
-            name: "Kenney: cabinetBedDrawerTable".into(),
-            kind: AssetKind::Object,
-            path: std::path::PathBuf::from("."),
-        };
+        let scribble = AssetEntry::basic(
+            "kenney_scribble_table".into(),
+            "Dungeon: table".into(),
+            AssetKind::Object,
+            std::path::PathBuf::from("."),
+        );
+        let sample = AssetEntry::basic(
+            "sample_table".into(),
+            "Sample: table".into(),
+            AssetKind::Object,
+            std::path::PathBuf::from("."),
+        );
+        let cabinet = AssetEntry::basic(
+            "kenney_furn_cabinetbeddrawertable".into(),
+            "Kenney: cabinetBedDrawerTable".into(),
+            AssetKind::Object,
+            std::path::PathBuf::from("."),
+        );
         let s_sample = asset_score(&sample, &["table"], "Kenney", AssetKind::Object).unwrap();
         let s_scr = asset_score(&scribble, &["table"], "Kenney", AssetKind::Object).unwrap();
         let s_cab = asset_score(&cabinet, &["table"], "Kenney", AssetKind::Object).unwrap();

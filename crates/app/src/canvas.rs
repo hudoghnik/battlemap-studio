@@ -226,10 +226,13 @@ pub fn show_map_canvas(
 
     if input.layers.objects {
         for obj in &doc.objects {
-            let center = to_screen(obj.x, obj.y);
-            let base = 56.0 * obj.scale.max(0.1);
-            let size = base * zoom;
-            let obj_rect = egui::Rect::from_center_size(center, egui::vec2(size, size));
+            let (fw, fh) = assets
+                .get(&obj.asset_id)
+                .map(|e| e.footprint_wh())
+                .unwrap_or((1, 1));
+            let tl = to_screen(obj.x - fw as f32 / 2.0, obj.y - fh as f32 / 2.0);
+            let br = to_screen(obj.x + fw as f32 / 2.0, obj.y + fh as f32 / 2.0);
+            let obj_rect = egui::Rect::from_min_max(tl, br);
             if let Some(entry) = assets.get(&obj.asset_id) {
                 if let Some(img) = assets.load_rgba(entry) {
                     let tex_id = ui.ctx().load_texture(

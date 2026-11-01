@@ -196,23 +196,22 @@ fn draw_background(img: &mut RgbaImage, bg: &crate::map::MapBackground, assets: 
 
 fn draw_object(img: &mut RgbaImage, doc: &MapDocument, assets: &AssetCatalog, obj: &MapObject) {
     let ppg = doc.pixels_per_grid;
-    let cx = (obj.x * ppg as f32) as i32;
-    let cy = (obj.y * ppg as f32) as i32;
     if let Some(asset) = assets.get(&obj.asset_id) {
         if let Some(sprite) = assets.load_rgba(asset) {
-            let sw = (sprite.width() as f32 * obj.scale.max(0.1)) as u32;
-            let sh = (sprite.height() as f32 * obj.scale.max(0.1)) as u32;
-            let scaled = if sw != sprite.width() || sh != sprite.height() {
-                resize(&sprite, sw.max(1), sh.max(1), FilterType::Triangle)
-            } else {
-                sprite
-            };
+            let (fw, fh) = asset.footprint_wh();
+            let target_w = ((fw as f32 * ppg as f32 * obj.scale.max(0.1)).round() as u32).max(1);
+            let target_h = ((fh as f32 * ppg as f32 * obj.scale.max(0.1)).round() as u32).max(1);
+            let scaled = resize(&sprite, target_w, target_h, FilterType::Triangle);
+            let cx = (obj.x * ppg as f32) as i32;
+            let cy = (obj.y * ppg as f32) as i32;
             let ox = cx - scaled.width() as i32 / 2;
             let oy = cy - scaled.height() as i32 / 2;
             overlay(img, &scaled, ox as i64, oy as i64);
             return;
         }
     }
+    let cx = (obj.x * ppg as f32) as i32;
+    let cy = (obj.y * ppg as f32) as i32;
     draw_thick_line(
         img,
         cx - 8,
