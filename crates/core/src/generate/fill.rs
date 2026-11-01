@@ -1,9 +1,9 @@
 //! Asset picking and content placement by theme / room role.
 
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 
-use crate::assets::{AssetCatalog, AssetKind};
+use crate::assets::{AssetCatalog, AssetEntry, AssetKind};
 use crate::map::{FloorCell, GridPoint, LightSource, MapDocument, MapObject, ObjectId};
 
 use super::connect::{room_at, CarvedMap};
@@ -30,10 +30,40 @@ pub struct ThemeAssets {
     pub wall_color: [u8; 3],
 }
 
-pub fn pick_floor(catalog: &AssetCatalog, group_prefix: &str, keywords: &[&str], fallback: &str) -> String {
-    pick_asset(catalog, AssetKind::Floor, group_prefix, keywords)
-        .or_else(|| catalog.get(fallback).map(|e| e.id.clone()))
-        .unwrap_or_else(|| fallback.to_string())
+const FLOOR_FALLBACKS: &[&str] = &["floor_grass", "sample_floor_dirt", "floor_stone"];
+
+pub fn pick_floor(
+    catalog: &AssetCatalog,
+    group_prefix: &str,
+    keywords: &[&str],
+    fallback: &str,
+) -> String {
+    if let Some(id) = pick_asset(catalog, AssetKind::Floor, group_prefix, keywords) {
+        if !id.contains("field") {
+            return id;
+        }
+    }
+    if keywords
+        .iter()
+        .any(|k| matches!(*k, "grass" | "field" | "dirt" | "path" | "earth"))
+    {
+        if keywords.contains(&"dirt") || keywords.contains(&"path") || keywords.contains(&"earth") {
+            if catalog.get("sample_floor_dirt").is_some() {
+                return "sample_floor_dirt".into();
+            }
+        } else if catalog.get("floor_grass").is_some() {
+            return "floor_grass".into();
+        }
+    }
+    if catalog.get(fallback).is_some() && !fallback.contains("field") {
+        return fallback.to_string();
+    }
+    for id in FLOOR_FALLBACKS {
+        if catalog.get(id).is_some() {
+            return (*id).to_string();
+        }
+    }
+    fallback.to_string()
 }
 
 pub fn pick_object(
@@ -42,6 +72,7 @@ pub fn pick_object(
     keywords: &[&str],
 ) -> Option<String> {
     pick_asset(catalog, AssetKind::Object, group_prefix, keywords)
+        .or_else(|| object_hard_fallback(catalog, keywords))
 }
 
 fn pick_asset(
@@ -50,38 +81,150 @@ fn pick_asset(
     group_prefix: &str,
     keywords: &[&str],
 ) -> Option<String> {
-    let mut matches: Vec<&str> = catalog
-        .entries()
-        .filter(|e| e.kind == kind)
-        .filter(|e| {
-            group_prefix.is_empty() || e.name.starts_with(group_prefix) || e.id.contains(group_prefix)
-        })
-        .filter(|e| keyword_match(e, keywords))
-        .map(|e| e.id.as_str())
-        .collect();
-    if matches.is_empty() && !group_prefix.is_empty() {
-        matches = catalog
-            .entries()
-            .filter(|e| e.kind == kind)
-            .filter(|e| e.name.starts_with(group_prefix))
-            .map(|e| e.id.as_str())
-            .collect();
+    let mut scored: Vec<(&str, i32)> = Vec::new();
+    for entry in catalog.entries().filter(|e| e.kind == kind) {
+        if kind == AssetKind::Floor && is_field_background_floor(entry) {
+            continue;
+        }
+        if !keywords.is_empty() && !keyword_match(entry, keywords) {
+            continue;
+        }
+        if keywords.is_empty() && !group_prefix.is_empty() && !group_hit(entry, group_prefix) {
+            continue;
+        }
+        let mut score = 0i32;
+        if group_hit(entry, group_prefix) {
+            score += 12;
+        }
+        if entry.name.starts_with("Kenney:") || entry.id.starts_with("kenney") {
+            score += 6;
+        }
+        if entry.id.starts_with("sample_") || entry.id.starts_with("obj_") {
+            score += 4;
+        }
+        if is_tilesheet(entry) {
+            score -= 10;
+        }
+        scored.push((entry.id.as_str(), score));
     }
-    if matches.is_empty() {
+    if scored.is_empty() {
         if !keywords.is_empty() {
             log_once(
-                &format!("missing:{group_prefix}:{:?}", keywords),
+                &format!("missing:{group_prefix}:{keywords:?}"),
                 &format!("no asset for group `{group_prefix}` keywords {keywords:?}"),
             );
         }
-        None
-    } else {
-        matches.sort_unstable();
-        Some(matches[0].to_string())
+        return None;
+    }
+    scored.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    Some(scored[0].0.to_string())
+}
+
+fn is_field_background_floor(entry: &AssetEntry) -> bool {
+    entry.id.contains("field") || entry.name.starts_with("Field:")
+}
+
+fn is_tilesheet(entry: &AssetEntry) -> bool {
+    let hay = format!("{} {}", entry.id.to_lowercase(), entry.name.to_lowercase());
+    hay.contains("sheet") || hay.contains("tileset") || hay.contains("tiles/")
+}
+
+fn group_hit(entry: &AssetEntry, group_prefix: &str) -> bool {
+    if group_prefix.is_empty() {
+        return true;
+    }
+    if entry.name.starts_with(group_prefix)
+        || entry.name.starts_with(&format!("{group_prefix}:"))
+    {
+        return true;
+    }
+    let name = entry.name.to_lowercase();
+    let id = entry.id.to_lowercase();
+    match group_prefix {
+        "Dungeon" => {
+            id.starts_with("kenney")
+                || id.starts_with("sample_")
+                || id.starts_with("obj_")
+                || id.contains("dcss")
+                || name.starts_with("dungeon")
+        }
+        "Cemetery" => {
+            name.starts_with("cemetery")
+                || name.contains("grave")
+                || name.contains("tomb")
+                || id.contains("grave")
+                || id.contains("tomb")
+        }
+        "Nature/Trees" => {
+            name.starts_with("nature/trees") || name.contains("tree") || id.contains("tree")
+        }
+        "Nature/Plants" => {
+            name.starts_with("nature/plants")
+                || name.contains("bush")
+                || name.contains("plant")
+                || name.contains("fern")
+        }
+        "Nature/Rocks" => {
+            name.starts_with("nature/rocks")
+                || name.contains("rock")
+                || name.contains("boulder")
+                || name.contains("stone")
+        }
+        "Castle" => name.starts_with("castle"),
+        "Field" => id == "floor_grass" || (name.contains("grass") && entry.kind == AssetKind::Floor),
+        "Outdoor" => name.starts_with("outdoor"),
+        "Kenney" => entry.name.starts_with("Kenney:") || id.starts_with("kenney"),
+        _ => id.contains(&group_prefix.to_lowercase()) || name.contains(&group_prefix.to_lowercase()),
     }
 }
 
-fn keyword_match(entry: &crate::assets::AssetEntry, keywords: &[&str]) -> bool {
+fn object_hard_fallback(catalog: &AssetCatalog, keywords: &[&str]) -> Option<String> {
+    let keys: Vec<String> = keywords.iter().map(|k| k.to_lowercase()).collect();
+    let want = |needle: &str| keys.iter().any(|k| k.contains(needle));
+
+    let try_ids = |ids: &[&str]| -> Option<String> {
+        ids.iter()
+            .find(|id| catalog.get(**id).is_some())
+            .map(|s| (*s).to_string())
+    };
+
+    if want("table") {
+        return try_ids(&["sample_table", "obj_table", "kenney_scribble_table"]);
+    }
+    if want("chair") || want("stool") {
+        return try_ids(&["obj_chair", "kenney_scribble_chair"]);
+    }
+    if want("barrel") {
+        return try_ids(&["sample_barrel", "obj_barrel", "kenney_scribble_crate"]);
+    }
+    if want("fire") || want("fireplace") || want("campfire") || want("hearth") {
+        return try_ids(&["sample_campfire", "kenney_scribble_campfire"]);
+    }
+    if want("bush") || want("plant") || want("fern") {
+        return try_ids(&["sample_bush"]);
+    }
+    if want("rock") || want("boulder") || want("stone") {
+        return try_ids(&["sample_rock"]);
+    }
+    if want("grave") || want("tomb") || want("mausoleum") || want("cross") {
+        return try_ids(&["sample_rock"]);
+    }
+    if want("chest") || want("crate") {
+        return try_ids(&["sample_chest", "obj_crate", "kenney_scribble_crate"]);
+    }
+    if want("bed") {
+        return try_ids(&["sample_bed"]);
+    }
+    if want("pillar") || want("column") {
+        return try_ids(&["sample_column"]);
+    }
+    if want("counter") || want("bar") {
+        return try_ids(&["sample_table", "obj_table"]);
+    }
+    None
+}
+
+fn keyword_match(entry: &AssetEntry, keywords: &[&str]) -> bool {
     if keywords.is_empty() {
         return true;
     }
@@ -89,7 +232,13 @@ fn keyword_match(entry: &crate::assets::AssetEntry, keywords: &[&str]) -> bool {
     keywords.iter().any(|k| hay.contains(&k.to_lowercase()))
 }
 
-pub fn fill_floors(doc: &mut MapDocument, carved: &CarvedMap, floor_id: &str, alt: Option<&str>, rng: &mut Rng) {
+pub fn fill_floors(
+    doc: &mut MapDocument,
+    carved: &CarvedMap,
+    floor_id: &str,
+    alt: Option<&str>,
+    rng: &mut Rng,
+) {
     let cell = FloorCell {
         texture_asset: Some(floor_id.to_string()),
         color_rgb: [50, 55, 65],
@@ -247,52 +396,14 @@ pub fn reserve_corridor_center(walkable: &HashSet<GridPoint>, graph: &RoomGraph)
     reserved
 }
 
+/// Drop props placed outside the carved walkable area (invalid coords).
 pub fn ensure_passable(doc: &mut MapDocument, carved: &CarvedMap) {
     let w = doc.width as i32;
     let h = doc.height as i32;
-    let mut blocked: HashSet<GridPoint> = HashSet::new();
-    for obj in &doc.objects {
-        blocked.insert(GridPoint::new(obj.x.floor() as i32, obj.y.floor() as i32));
-    }
-    for y in 1..h - 1 {
-        for x in 1..w - 1 {
-            let start = GridPoint::new(x, y);
-            if !carved.walkable.contains(&start) {
-                continue;
-            }
-            if !can_reach_all(carved, &blocked, start) {
-                doc.objects.retain(|o| {
-                    GridPoint::new(o.x.floor() as i32, o.y.floor() as i32) != start
-                });
-                blocked.remove(&start);
-            }
-        }
-    }
-}
-
-fn can_reach_all(carved: &CarvedMap, blocked: &HashSet<GridPoint>, start: GridPoint) -> bool {
-    let mut seen = HashSet::new();
-    let mut q = VecDeque::from([start]);
-    seen.insert(start);
-    let mut reachable = 0usize;
-    while let Some(p) = q.pop_front() {
-        if blocked.contains(&p) {
-            continue;
-        }
-        reachable += 1;
-        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            let n = GridPoint::new(p.x + dx, p.y + dy);
-            if carved.walkable.contains(&n) && seen.insert(n) {
-                q.push_back(n);
-            }
-        }
-    }
-    let total_walkable = carved
-        .walkable
-        .iter()
-        .filter(|p| !blocked.contains(p))
-        .count();
-    reachable >= total_walkable.saturating_sub(2)
+    doc.objects.retain(|obj| {
+        let p = GridPoint::new(obj.x.floor() as i32, obj.y.floor() as i32);
+        p.x >= 0 && p.y >= 0 && p.x < w && p.y < h && carved.walkable.contains(&p)
+    });
 }
 
 pub fn place_torch_lights(doc: &mut MapDocument, graph: &RoomGraph, rng: &mut Rng) {
@@ -321,12 +432,27 @@ mod tests {
 
     #[test]
     fn keyword_match_finds_table() {
-        let e = crate::assets::AssetEntry {
+        let e = AssetEntry {
             id: "kenney_scribble_table".into(),
             name: "Dungeon: table".into(),
             kind: AssetKind::Object,
             path: std::path::PathBuf::from("."),
         };
         assert!(keyword_match(&e, &["table"]));
+    }
+
+    #[test]
+    fn ensure_passable_keeps_objects_on_walkable() {
+        let mut doc = MapDocument::new("t", 10, 10).unwrap();
+        let carved = CarvedMap {
+            walkable: HashSet::from([GridPoint::new(3, 3), GridPoint::new(4, 4)]),
+            room_of: vec![],
+        };
+        place_object_at(&mut doc, "obj_table", 3.5, 3.5, &mut Rng::from_u64(1));
+        place_object_at(&mut doc, "obj_chair", 9.5, 9.5, &mut Rng::from_u64(2));
+        ensure_passable(&mut doc, &carved);
+        assert_eq!(doc.objects.len(), 1);
+        assert_eq!(doc.objects[0].asset_id, "obj_table");
+        let _ = carved;
     }
 }

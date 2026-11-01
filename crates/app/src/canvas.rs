@@ -1,5 +1,25 @@
 use battlemap_core::{AssetCatalog, GridPoint, MapDocument, ObjectId, WallSegment};
 use eframe::egui;
+use image::RgbaImage;
+
+const TEXTURE_MAX_SIDE: u32 = 128;
+
+fn color_image_capped(img: &RgbaImage) -> egui::ColorImage {
+    let w = img.width();
+    let h = img.height();
+    let max_side = w.max(h);
+    if max_side <= TEXTURE_MAX_SIDE {
+        return egui::ColorImage::from_rgba_unmultiplied(
+            [w as usize, h as usize],
+            img.as_raw(),
+        );
+    }
+    let scale = TEXTURE_MAX_SIDE as f32 / max_side as f32;
+    let nw = ((w as f32 * scale).round() as u32).max(1);
+    let nh = ((h as f32 * scale).round() as u32).max(1);
+    let thumb = image::imageops::resize(img, nw, nh, image::imageops::FilterType::Triangle);
+    egui::ColorImage::from_rgba_unmultiplied([nw as usize, nh as usize], thumb.as_raw())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ToolMode {
@@ -131,11 +151,8 @@ pub fn show_map_canvas(
                     let br = to_screen(doc.width as f32, doc.height as f32);
                     let rect = egui::Rect::from_min_max(tl, br);
                     let tex_id = ui.ctx().load_texture(
-                        format!("bg_{}", bg.asset_id),
-                        egui::ColorImage::from_rgba_unmultiplied(
-                            [img.width() as usize, img.height() as usize],
-                            img.as_raw(),
-                        ),
+                        format!("asset_bg_{}", bg.asset_id),
+                        color_image_capped(&img),
                         egui::TextureOptions::LINEAR,
                     );
                     let alpha = (bg.opacity.clamp(0.0, 1.0) * 255.0) as u8;
@@ -162,11 +179,8 @@ pub fn show_map_canvas(
                         if let Some(entry) = assets.get(tex) {
                             if let Some(img) = assets.load_rgba(entry) {
                                 let tex_id = ui.ctx().load_texture(
-                                    format!("floor_{x}_{y}_{tex}"),
-                                    egui::ColorImage::from_rgba_unmultiplied(
-                                        [img.width() as usize, img.height() as usize],
-                                        img.as_raw(),
-                                    ),
+                                    format!("asset_floor_{tex}"),
+                                    color_image_capped(&img),
                                     egui::TextureOptions::NEAREST,
                                 );
                                 painter.image(
@@ -219,11 +233,8 @@ pub fn show_map_canvas(
             if let Some(entry) = assets.get(&obj.asset_id) {
                 if let Some(img) = assets.load_rgba(entry) {
                     let tex_id = ui.ctx().load_texture(
-                        format!("obj_{}", obj.id.0),
-                        egui::ColorImage::from_rgba_unmultiplied(
-                            [img.width() as usize, img.height() as usize],
-                            img.as_raw(),
-                        ),
+                        format!("asset_obj_{}", obj.asset_id),
+                        color_image_capped(&img),
                         egui::TextureOptions::LINEAR,
                     );
                     painter.image(

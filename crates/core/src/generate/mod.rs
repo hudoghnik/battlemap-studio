@@ -109,7 +109,7 @@ fn generate_tavern(
     }
     let floor = pick_floor(
         catalog,
-        "Dungeon",
+        "Kenney",
         &["wood", "floor", "plank"],
         "sample_floor_wood",
     );
@@ -127,12 +127,12 @@ fn generate_tavern(
         &carved,
         graph.rooms.len().saturating_sub(1).min(1),
         tables,
-        &|r| pick_object(catalog_ref, "Dungeon", &["table"]),
+        &|_| pick_object(catalog_ref, "Kenney", &["table"]),
         &reserved,
         rng,
     );
     for _ in 0..tables * tp.chairs_per_table.min(4) as usize {
-        if let Some(id) = pick_object(catalog, "Dungeon", &["chair", "stool"]) {
+        if let Some(id) = pick_object(catalog, "Kenney", &["chair", "stool"]) {
             let room = graph.rooms.first().map(|r| r.center()).unwrap_or(GridPoint::new(2, 2));
             place_object_at(
                 doc,
@@ -144,13 +144,13 @@ fn generate_tavern(
         }
     }
     if tp.bar {
-        if let Some(id) = pick_object(catalog, "Dungeon", &["counter", "bar", "table"]) {
+        if let Some(id) = pick_object(catalog, "Kenney", &["counter", "bar", "table"]) {
             let hub = graph.rooms.first().map(|r| r.center()).unwrap_or(GridPoint::new(1, 1));
             place_object_at(doc, &id, hub.x as f32, hub.y as f32 - 1.0, rng);
         }
     }
     if tp.hearth {
-        if let Some(id) = pick_object(catalog, "Dungeon", &["fire", "fireplace", "campfire"]) {
+        if let Some(id) = pick_object(catalog, "", &["fire", "fireplace", "campfire", "hearth"]) {
             let c = graph.rooms[0].center();
             place_object_at(doc, &id, c.x as f32 - 1.0, c.y as f32, rng);
             doc.lights.push(crate::map::LightSource {
@@ -169,7 +169,7 @@ fn generate_tavern(
         &carved,
         0,
         4,
-        &|r| pick_object(catalog_ref, "Dungeon", &["barrel"]),
+        &|_| pick_object(catalog_ref, "Kenney", &["barrel"]),
         &reserved,
         rng,
     );
@@ -185,12 +185,7 @@ fn generate_cemetery(
 ) -> Result<(), GenerateError> {
     let graph = open_yard(doc.width, doc.height);
     let carved = carve_graph(doc, &graph, rng, false);
-    let grass = pick_floor(
-        catalog,
-        "Field",
-        &["grass", "field"],
-        "sample_field_grass",
-    );
+    let grass = pick_floor(catalog, "Field", &["grass"], "floor_grass");
     fill_outdoor_floor(doc, &grass);
     if params.cemetery.fence {
         fence_yard(doc);
@@ -554,5 +549,39 @@ mod tests {
                 preset
             );
         }
+    }
+
+    #[test]
+    fn tavern_places_tables() {
+        let doc = gen_with_preset(GeneratePreset::Tavern, "tavern-smoke");
+        assert!(
+            doc.objects.len() >= 3,
+            "tavern objects={}",
+            doc.objects.len()
+        );
+    }
+
+    #[test]
+    fn cemetery_does_not_panic() {
+        let doc = gen_with_preset(GeneratePreset::Cemetery, "cemetery-smoke");
+        assert!(doc.objects.len() >= 4, "cemetery objects={}", doc.objects.len());
+        for (_gp, cell) in &doc.floor {
+            if let Some(tex) = &cell.texture_asset {
+                assert!(
+                    !tex.contains("field"),
+                    "cemetery must not use Field JPG floor: {tex}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn clearing_places_props() {
+        let doc = gen_with_preset(GeneratePreset::Clearing, "clearing-smoke");
+        assert!(
+            doc.objects.len() >= 3,
+            "clearing objects={}",
+            doc.objects.len()
+        );
     }
 }
