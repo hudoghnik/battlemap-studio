@@ -542,6 +542,8 @@ mod tests {
         ensure_passable(&mut doc, &carved);
         assert_eq!(doc.objects.len(), 1);
         assert_eq!(doc.objects[0].asset_id, "obj_table");
+    }
+
     #[test]
     fn asset_score_prefers_scribble_table_over_cabinet() {
         let cabinet = AssetEntry {
