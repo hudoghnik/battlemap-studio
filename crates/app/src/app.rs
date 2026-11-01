@@ -9,19 +9,24 @@ use battlemap_core::{
 use eframe::egui;
 
 use crate::canvas::{self, CanvasAction, CanvasInput, LayerVisibility, ToolMode};
+use crate::theme::{self, AppTheme};
+use crate::ui::{self, LayerLocks};
 
 pub struct BattlemapApp {
     pub doc: MapDocument,
     pub history: CommandHistory,
     pub assets: AssetCatalog,
-    pub assets_root: PathBuf,
     pub project_path: Option<PathBuf>,
     pub tool: ToolMode,
     pub layers: LayerVisibility,
+    pub layer_locks: LayerLocks,
+    pub theme: AppTheme,
     pub selected_floor_texture: String,
     pub selected_object_asset: String,
     pub light_radius: f32,
     pub light_intensity: f32,
+    pub light_color_rgb: [u8; 3],
+    pub object_blocks_light: bool,
     pub door_closed: bool,
     pub status_message: String,
     pub wall_chain: Vec<GridPoint>,
@@ -31,29 +36,31 @@ pub struct BattlemapApp {
 }
 
 impl BattlemapApp {
-    pub fn new(_cc: &eframe::CreationContext<'_>, assets_root: PathBuf) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, assets_root: PathBuf) -> Self {
+        theme::apply_theme(&cc.egui_ctx, AppTheme::Dark);
         let assets = AssetCatalog::with_placeholders(&assets_root);
         let ph = assets_root.join("assets/placeholders");
         if ph.exists() {
             let _ = PlaceholderAssets::write_all(&ph);
         }
-        let selected_floor = "floor_stone".to_string();
-        let selected_object = "obj_crate".to_string();
         let doc = MapDocument::new("Untitled", 20, 15).expect("default map");
         Self {
             doc,
             history: CommandHistory::new(200),
             assets,
-            assets_root,
             project_path: None,
             tool: ToolMode::FloorBrush,
             layers: LayerVisibility::default(),
-            selected_floor_texture: selected_floor,
-            selected_object_asset: selected_object,
+            layer_locks: LayerLocks::default(),
+            theme: AppTheme::Dark,
+            selected_floor_texture: "floor_stone".into(),
+            selected_object_asset: "obj_crate".into(),
             light_radius: 3.0,
             light_intensity: 1.0,
+            light_color_rgb: [255, 220, 140],
+            object_blocks_light: false,
             door_closed: true,
-            status_message: "Ready. Draw floor, walls, objects, and lights.".into(),
+            status_message: "Ready — use the toolbar or menus to start.".into(),
             wall_chain: Vec::new(),
             selected_object: None,
             selected_light: None,
@@ -61,28 +68,34 @@ impl BattlemapApp {
         }
     }
 
-    fn set_status(&mut self, msg: impl Into<String>) {
+    pub(crate) fn set_status(&mut self, msg: impl Into<String>) {
         self.status_message = msg.into();
     }
 
-    fn new_map(&mut self, w: u32, h: u32) {
+    pub(crate) fn new_map(&mut self, w: u32, h: u32) {
         match MapDocument::new("Untitled", w, h) {
             Ok(doc) => {
                 self.doc = doc;
                 self.history.clear();
                 self.project_path = None;
                 self.wall_chain.clear();
+                self.selected_object = None;
+                self.selected_light = None;
                 self.set_status(format!("New map {w}×{h}"));
             }
             Err(e) => self.set_status(format!("{e}")),
         }
     }
 
-    fn save_project_dialog(&mut self) {
+    pub(crate) fn save_project_dialog(&mut self) {
         if let Some(path) = &self.project_path {
             self.save_to_path(path.clone());
             return;
         }
+        self.save_as_project();
+    }
+
+    pub(crate) fn save_as_project(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("Battlemap project", &["bms.json", "json"])
             .save_file()
@@ -101,7 +114,7 @@ impl BattlemapApp {
         }
     }
 
-    fn open_project(&mut self) {
+    pub(crate) fn open_project(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("Battlemap project", &["bms.json", "json"])
             .pick_file()
@@ -118,7 +131,7 @@ impl BattlemapApp {
         }
     }
 
-    fn export_png(&mut self) {
+    pub(crate) fn export_png(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("PNG image", &["png"])
             .save_file()
@@ -137,7 +150,7 @@ impl BattlemapApp {
         }
     }
 
-    fn export_uvtt(&mut self) {
+    pub(crate) fn export_uvtt(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("Universal VTT", &["uvtt", "dd2vtt", "json"])
             .save_file()
@@ -153,9 +166,12 @@ impl BattlemapApp {
         }
     }
 
-    fn import_user_png(&mut self) {
+    pub(crate) fn import_user_png(&mut self) {
         if let Some(path) = rfd::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
-            let id = format!("user_{}", path.file_stem().and_then(|s| s.to_str()).unwrap_or("png"));
+            let id = format!(
+                "user_{}",
+                path.file_stem().and_then(|s| s.to_str()).unwrap_or("png")
+            );
             match self.assets.register_user_png(
                 id.clone(),
                 path.file_name()
@@ -174,9 +190,12 @@ impl BattlemapApp {
         }
     }
 
-    fn handle_canvas_action(&mut self, action: CanvasAction) {
+    pub(crate) fn handle_canvas_action(&mut self, action: CanvasAction) {
         match action {
             CanvasAction::PaintFloor(cell) => {
+                if self.layer_locks.floor {
+                    return;
+                }
                 let before = self.doc.floor_cell(cell).cloned();
                 let after = FloorCell {
                     texture_asset: Some(self.selected_floor_texture.clone()),
@@ -192,6 +211,9 @@ impl BattlemapApp {
                 );
             }
             CanvasAction::WallCorner(p) => {
+                if self.layer_locks.walls {
+                    return;
+                }
                 if let Some(last) = self.wall_chain.last().copied() {
                     if last != p {
                         let seg = WallSegment { a: last, b: p };
@@ -204,10 +226,11 @@ impl BattlemapApp {
                     self.wall_chain.push(p);
                 }
             }
-            CanvasAction::FinishWallChain => {
-                self.wall_chain.clear();
-            }
+            CanvasAction::FinishWallChain => self.wall_chain.clear(),
             CanvasAction::ToggleDoor(segment) => {
+                if self.layer_locks.walls {
+                    return;
+                }
                 let seg = segment.normalized();
                 if let Some(door) = self
                     .doc
@@ -235,24 +258,30 @@ impl BattlemapApp {
                 }
             }
             CanvasAction::PlaceObject { x, y } => {
+                if self.layer_locks.objects {
+                    return;
+                }
                 let obj = MapObject {
                     id: ObjectId::new_v4(),
                     asset_id: self.selected_object_asset.clone(),
                     x,
                     y,
                     rotation: 0.0,
-                    blocks_light: false,
+                    blocks_light: self.object_blocks_light,
                 };
                 self.history
                     .execute(&mut self.doc, MapCommand::AddObject { object: obj });
             }
             CanvasAction::PlaceLight { x, y } => {
+                if self.layer_locks.lights {
+                    return;
+                }
                 let light = LightSource {
                     id: ObjectId::new_v4(),
                     x,
                     y,
                     radius: self.light_radius,
-                    color_rgb: [255, 220, 140],
+                    color_rgb: self.light_color_rgb,
                     intensity: self.light_intensity,
                 };
                 self.history
@@ -281,6 +310,9 @@ impl BattlemapApp {
                 }
             }
             CanvasAction::MoveObject { id, x, y } => {
+                if self.layer_locks.objects {
+                    return;
+                }
                 if let Some(before) = self.doc.objects.iter().find(|o| o.id == id).cloned() {
                     let mut after = before.clone();
                     after.x = x;
@@ -302,6 +334,9 @@ impl BattlemapApp {
                 }
             }
             CanvasAction::EraseWall(segment) => {
+                if self.layer_locks.walls {
+                    return;
+                }
                 if let Some(cmd) = cmd_remove_wall(&self.doc, segment) {
                     self.history.execute(&mut self.doc, cmd);
                 }
@@ -312,164 +347,57 @@ impl BattlemapApp {
 
 impl eframe::App for BattlemapApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::TopBottomPanel::top("menu").show(ctx, |ui| {
-            egui::menu::bar(ui, |ui| {
-                ui.menu_button("File", |ui| {
-                    if ui.button("New 20×15…").clicked() {
-                        self.new_map(20, 15);
-                        ui.close_menu();
-                    }
-                    if ui.button("Open…").clicked() {
-                        self.open_project();
-                        ui.close_menu();
-                    }
-                    if ui.button("Save…").clicked() {
-                        self.save_project_dialog();
-                        ui.close_menu();
-                    }
-                    ui.separator();
-                    if ui.button("Export PNG…").clicked() {
-                        self.export_png();
-                        ui.close_menu();
-                    }
-                    if ui.button("Export Universal VTT…").clicked() {
-                        self.export_uvtt();
-                        ui.close_menu();
-                    }
-                });
-                ui.menu_button("Edit", |ui| {
-                    if ui
-                        .add_enabled(self.history.can_undo(), egui::Button::new("Undo"))
-                        .clicked()
-                    {
-                        self.history.undo(&mut self.doc);
-                        ui.close_menu();
-                    }
-                    if ui
-                        .add_enabled(self.history.can_redo(), egui::Button::new("Redo"))
-                        .clicked()
-                    {
-                        self.history.redo(&mut self.doc);
-                        ui.close_menu();
-                    }
-                });
-            });
-        });
+        ui::show_menu_bar(self, ctx);
+        ui::handle_menu_shortcuts(self, ctx);
 
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.label(&self.status_message);
-        });
+        egui::TopBottomPanel::top("toolbar")
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(34, 36, 46))
+                    .inner_margin(egui::Margin::symmetric(12.0, 8.0)),
+            )
+            .show(ctx, |ui| ui::show_toolbar(self, ui));
 
-        egui::SidePanel::left("tools")
-            .default_width(220.0)
+        egui::TopBottomPanel::bottom("status_bar")
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(24, 26, 32))
+                    .inner_margin(egui::Margin::symmetric(12.0, 6.0)),
+            )
+            .show(ctx, |ui| ui::show_status_bar(self, ui));
+
+        egui::SidePanel::left("tools_palette")
+            .resizable(true)
+            .default_width(148.0)
+            .frame(theme::panel_frame(self.theme))
             .show(ctx, |ui| {
-                ui.heading("Tools");
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut self.tool, ToolMode::FloorBrush, "Floor");
-                    ui.selectable_value(&mut self.tool, ToolMode::Wall, "Wall");
-                    ui.selectable_value(&mut self.tool, ToolMode::Door, "Door");
-                    ui.selectable_value(&mut self.tool, ToolMode::Object, "Object");
-                    ui.selectable_value(&mut self.tool, ToolMode::Light, "Light");
-                    ui.selectable_value(&mut self.tool, ToolMode::Select, "Select");
-                    ui.selectable_value(&mut self.tool, ToolMode::Erase, "Erase");
-                });
+                ui::show_tools_palette(self, ui);
+                ui.add_space(12.0);
+                ui::show_layers_panel(self, ui);
+            });
 
-                if self.tool == ToolMode::Wall && ui.button("Finish wall chain").clicked() {
-                    self.wall_chain.clear();
-                }
+        egui::SidePanel::right("inspector")
+            .resizable(true)
+            .default_width(260.0)
+            .frame(theme::panel_frame(self.theme))
+            .show(ctx, |ui| ui::show_inspector(self, ui));
 
-                ui.separator();
-                ui.heading("Layers");
-                ui.checkbox(&mut self.layers.floor, "Floor");
-                ui.checkbox(&mut self.layers.walls, "Walls");
-                ui.checkbox(&mut self.layers.objects, "Objects");
-                ui.checkbox(&mut self.layers.lights, "Lights");
-                ui.checkbox(&mut self.layers.grid, "Grid overlay");
-                ui.checkbox(&mut self.doc.show_grid_overlay, "Grid in export");
-
-                ui.separator();
-                ui.heading("Assets");
-                if self.tool == ToolMode::FloorBrush {
-                    egui::ComboBox::from_label("Floor texture")
-                        .selected_text(&self.selected_floor_texture)
-                        .show_ui(ui, |ui| {
-                            for entry in self.assets.floors().collect::<Vec<_>>() {
-                                ui.selectable_value(
-                                    &mut self.selected_floor_texture,
-                                    entry.id.clone(),
-                                    &entry.name,
-                                );
-                            }
-                        });
-                }
-                if self.tool == ToolMode::Object || self.tool == ToolMode::Select {
-                    egui::ComboBox::from_label("Object sprite")
-                        .selected_text(&self.selected_object_asset)
-                        .show_ui(ui, |ui| {
-                            for entry in self.assets.objects().collect::<Vec<_>>() {
-                                ui.selectable_value(
-                                    &mut self.selected_object_asset,
-                                    entry.id.clone(),
-                                    &entry.name,
-                                );
-                            }
-                        });
-                }
-                if ui.button("Import user PNG…").clicked() {
-                    self.import_user_png();
-                }
-
-                if self.tool == ToolMode::Door {
-                    ui.checkbox(&mut self.door_closed, "Door closed");
-                }
-                if self.tool == ToolMode::Light {
-                    ui.add(
-                        egui::Slider::new(&mut self.light_radius, 0.5..=12.0).text("Radius"),
-                    );
-                    ui.add(
-                        egui::Slider::new(&mut self.light_intensity, 0.2..=2.0).text("Intensity"),
-                    );
-                }
-
-                if self.tool == ToolMode::Select {
-                    ui.label("Drag to move. R rotate, Del delete.");
-                    if ui.button("Rotate +15°").clicked() {
-                        if let Some(id) = self.selected_object {
-                            self.handle_canvas_action(CanvasAction::RotateObject {
-                                id,
-                                delta: 15.0_f32.to_radians(),
-                            });
-                        }
-                    }
-                    if ui.button("Delete selection").clicked() {
-                        self.handle_canvas_action(CanvasAction::DeleteSelection);
-                    }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::central_panel(&ctx.style()).inner_margin(4.0))
+            .show(ctx, |ui| {
+                let input = CanvasInput {
+                    tool: self.tool,
+                    layers: self.layers,
+                    wall_chain: &self.wall_chain,
+                    selected_object: self.selected_object,
+                    selected_light: self.selected_light,
+                };
+                if let Some(action) =
+                    canvas::show_map_canvas(ui, &mut self.canvas, &self.doc, &mut self.assets, &input)
+                {
+                    self.handle_canvas_action(action);
                 }
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            let input = CanvasInput {
-                tool: self.tool,
-                layers: self.layers,
-                wall_chain: &self.wall_chain,
-                selected_object: self.selected_object,
-                selected_light: self.selected_light,
-            };
-            if let Some(action) = canvas::show_map_canvas(ui, &mut self.canvas, &self.doc, &mut self.assets, &input) {
-                self.handle_canvas_action(action);
-            }
-        });
-
-        if ctx.input(|i| i.key_pressed(egui::Key::Z) && i.modifiers.command) {
-            self.history.undo(&mut self.doc);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Y) && i.modifiers.command)
-            || ctx.input(|i| i.key_pressed(egui::Key::Z) && i.modifiers.command && i.modifiers.shift)
-        {
-            self.history.redo(&mut self.doc);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Delete)) {
-            self.handle_canvas_action(CanvasAction::DeleteSelection);
-        }
     }
 }

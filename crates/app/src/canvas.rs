@@ -10,6 +10,7 @@ pub enum ToolMode {
     Object,
     Light,
     Select,
+    Pan,
     Erase,
 }
 
@@ -53,6 +54,7 @@ pub enum CanvasAction {
 pub struct CanvasState {
     pub zoom: f32,
     pub pan: egui::Vec2,
+    pub hover_grid: Option<(f32, f32)>,
     drag_object: Option<(ObjectId, egui::Pos2)>,
 }
 
@@ -61,6 +63,7 @@ impl Default for CanvasState {
         Self {
             zoom: 1.0,
             pan: egui::Vec2::ZERO,
+            hover_grid: None,
             drag_object: None,
         }
     }
@@ -96,6 +99,12 @@ pub fn show_map_canvas(
         }
     }
 
+    let panning = response.dragged()
+        && (input.tool == ToolMode::Pan || response.dragged_by(egui::PointerButton::Middle));
+    if panning {
+        state.pan += response.drag_delta();
+    }
+
     let zoom = state.zoom;
     let origin = rect.min + state.pan + egui::vec2(16.0, 16.0);
     let to_screen = |gx: f32, gy: f32| -> egui::Pos2 {
@@ -105,6 +114,12 @@ pub fn show_map_canvas(
         let p = (pos - origin) / (ppg * zoom);
         (p.x, p.y)
     };
+
+    if response.hovered() {
+        if let Some(pos) = response.hover_pos() {
+            state.hover_grid = Some(from_screen(pos));
+        }
+    }
 
     if input.layers.floor {
         for y in 0..doc.height {
@@ -253,7 +268,7 @@ pub fn show_map_canvas(
     );
 
     let mut action = None;
-    if response.clicked() || response.dragged() {
+    if !panning && (response.clicked() || response.dragged()) {
         if let Some(pos) = response.interact_pointer_pos() {
             action = pick_action(
                 doc,
@@ -315,6 +330,7 @@ fn pick_action(
         ToolMode::Light => {
             return Some(CanvasAction::PlaceLight { x: gx, y: gy });
         }
+        ToolMode::Pan => {}
         ToolMode::Select => {
             if let Some(id) = hit_object(doc, gx, gy) {
                 if dragged {

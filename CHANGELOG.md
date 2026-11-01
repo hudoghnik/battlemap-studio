@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 — 2026-11-01
+
+### Added
+
+- Polished desktop shell: menu bar, toolbar, tool palette, properties inspector, layer list, status bar.
+- Dark default theme with optional light theme (View menu).
+- Keyboard shortcuts: Ctrl+N/O/S, Ctrl+Shift+S, Ctrl+Z/Y, Ctrl+Q.
+- Pan tool and middle-mouse canvas pan; status bar shows zoom, grid size, tool, cursor coords.
+- Asset root resolution for release binaries (executable directory + `assets/`).
+- Windows/Linux packaging scripts and `packaging/README.md`.
+
 ## 0.1.0 — 2026-11-01
 
 ### Added

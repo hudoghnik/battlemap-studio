@@ -2,7 +2,7 @@
 
 **RU (кратко):** Clean-room десктопный редактор тактических карт для TTRPG: сетка, пол, стены, двери, объекты, свет, undo/redo, свой JSON-проект, экспорт PNG и Universal VTT (`.uvtt`). Не связан с Dungeondraft и не копирует его код или ассеты.
 
-Battlemap Studio is a **clean-room** desktop editor for TTRPG battle maps. It supports a grid-based map, layered drawing tools, undo/redo, versioned JSON projects, and export to PNG plus [Universal VTT](https://arkenforge.com/universal-vtt-files/) (`.uvtt` / `.dd2vtt`-compatible JSON). It is **not** Dungeondraft and does not reuse Dungeondraft code, assets, or UI.
+Battlemap Studio is a **clean-room** desktop editor for TTRPG battle maps. It supports a grid-based map, layered drawing tools, undo/redo, versioned JSON projects, and export to PNG plus [Universal VTT](https://arkenforge.com/universal-vtt-files/) (`.uvtt` / `.dd2vtt`-compatible JSON). It is **not** Dungeondraft and does not reuse Dungeondraft code, assets, or UI layout.
 
 ## Why egui + eframe
 
@@ -12,42 +12,96 @@ For the MVP we chose **egui + eframe** over Bevy or a custom wgpu stack:
 - Enough for an editor MVP: canvas painting, toolbars, and menus without a full game engine.
 - Core logic stays in `battlemap-core` with unit tests and no UI dependency.
 
-Bevy would be a better fit later if we add real-time 3D or heavy animation; for a 2D map editor, egui is the pragmatic MVP choice.
+## Install Rust (1.89+)
 
-## Requirements
+1. Install [rustup](https://rustup.rs/) (Windows, Linux, or macOS).
+2. In this repository, rustup picks **1.89.0** from `rust-toolchain.toml`:
 
-- Rust **1.89+** (see `rust-toolchain.toml`)
-- Linux or Windows desktop libraries for winit/egui (OpenGL or platform defaults)
+```bash
+rustup show
+```
 
-## Build and run
+3. On **Windows**, the MSVC toolchain is typical (`rustup default stable-msvc`). Linux may need OpenGL/Wayland dev packages for winit/egui (distro-specific).
+
+## Run (development)
 
 ```bash
 cargo test
 cargo run -p battlemap-studio
 ```
 
-The app loads placeholder PNGs from `assets/placeholders/` at the repository root (generated on first run if missing).
+Placeholder PNGs load from `assets/placeholders/` at the repo root (regenerated on first run if missing).
 
-## Quick workflow: room with walls, door, objects, light
+## Windows release / portable app
 
-1. **Floor** — Select **Floor**, pick a texture in the left panel, click cells to paint.
-2. **Walls** — Select **Wall**, click grid **corners** to chain segments along cell edges. Click **Finish wall chain** when done.
-3. **Door** — Select **Door**, toggle **Door closed**, click an existing wall segment to add or remove a portal.
-4. **Objects** — Select **Object**, choose a sprite, click to place. **Select** tool: click to select, drag to move, **Rotate +15°** or **Delete selection**.
-5. **Light** — Select **Light**, adjust radius/intensity, click to place a light source.
-6. **Save** — **File → Save…** writes a `.bms.json` project (schema version in file).
-7. **Reload** — **File → Open…** and pick the same project.
-8. **Export** — **File → Export PNG…** and **File → Export Universal VTT…** (JSON with embedded PNG, walls, portals, lights, grid PPI).
+Build a folder you can zip and hand to players:
 
-Undo/redo: **Edit** menu or **Ctrl+Z** / **Ctrl+Y** (Shift+Ctrl+Z on some layouts).
+```powershell
+.\scripts\package-windows.ps1
+.\dist\battlemap-studio\battlemap-studio.exe
+```
+
+See [packaging/README.md](packaging/README.md) for manual steps and Linux/macOS packaging.
+
+**Important:** Keep the `assets` directory next to the `.exe`. The app searches for assets beside the executable first, then the current working directory.
+
+## UI layout
+
+| Area | Purpose |
+|------|---------|
+| **Menu bar** | File (New, Open, Save, Save As, Export PNG/UVTT, Exit), Edit (Undo/Redo), View (theme, grid options), Help |
+| **Toolbar** | Quick actions: New, Open, Save, Save As, Undo, Redo, Export PNG, Export UVTT; shows current file name |
+| **Left — Tools** | Floor, Wall, Door, Object, Light, Select, Pan, Erase; active tool is highlighted |
+| **Left — Layers** | Visibility per layer; lock toggles (roadmap stub — blocks edits when locked) |
+| **Center — Canvas** | Map view; scroll wheel zoom; middle-drag or **Pan** tool to pan |
+| **Right — Properties** | Context settings for the active tool or selected object/light |
+| **Status bar** | Message line, tool name, zoom %, grid size, cursor position in grid units |
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| Ctrl+N | New map (20×15) |
+| Ctrl+O | Open project |
+| Ctrl+S | Save (or Save As if never saved) |
+| Ctrl+Shift+S | Save As |
+| Ctrl+Z | Undo |
+| Ctrl+Y / Ctrl+Shift+Z | Redo |
+| Ctrl+Q | Exit |
+| Delete | Delete selected object or light |
+
+### Tools
+
+- **Floor** — paint cells; pick texture in Properties.
+- **Wall** — click **grid corners** to chain segments; **Finish wall chain** in Help menu or clear by starting a new chain.
+- **Door** — set open/closed in Properties; click a wall segment.
+- **Object** — place sprite; optional “blocks light” for UVTT `objects_line_of_sight`.
+- **Light** — radius, intensity, color in Properties; click to place.
+- **Select** — click object/light; drag to move; edit in Properties.
+- **Pan** — drag canvas; middle mouse also pans.
+- **Erase** — remove wall segments.
+
+**View → Switch theme** toggles dark (default) and light egui styling.
+
+## Workflow: room → save → export
+
+1. **Floor** — Floor tool + texture → paint room cells.
+2. **Walls** — Wall tool → click corners around the room.
+3. **Door** — Door tool → click one wall segment.
+4. **Objects** — Object tool → place two props (e.g. crate + table).
+5. **Light** — Light tool → one light in the room.
+6. **Save** — Ctrl+S → `.bms.json` project.
+7. **Open** — Ctrl+O → verify round-trip.
+8. **Export** — toolbar **PNG** and **UVTT** (embedded map image + walls/portals/lights).
 
 ## Project layout
 
 | Path | Role |
 |------|------|
 | `crates/core` | Map model, command stack, JSON I/O, PNG + UVTT export, tests |
-| `crates/app` | `battlemap-studio` binary (egui UI) |
+| `crates/app` | `battlemap-studio` binary (egui shell) |
 | `assets/placeholders/` | CC0-style placeholder PNGs |
+| `scripts/` | Portable packaging helpers |
 
 ## Clean-room statement
 
@@ -55,8 +109,8 @@ This project was implemented from public feature descriptions and the Universal 
 
 ## Licenses
 
-- **Code:** MIT (see `LICENSE-MIT`; MIT may be added at your option under the same terms).
-- **Placeholder PNGs:** CC0 / public domain dedication — see `assets/placeholders/README.md`.
+- **Code:** MIT (see `LICENSE-MIT`).
+- **Placeholder PNGs:** CC0 — see `assets/placeholders/README.md`.
 
 ## Roadmap (out of MVP)
 
@@ -66,5 +120,6 @@ This project was implemented from public feature descriptions and the Universal 
 - Image tracing
 - Commercial tag packs
 - Rem `BattleMap` converter (walls/doors → Rem JSON)
+- Full layer lock semantics in the core model
 
 See [CHANGELOG.md](CHANGELOG.md).
