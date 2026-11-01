@@ -35,6 +35,7 @@ impl AssetCatalog {
     pub fn with_placeholders(assets_root: &Path) -> Self {
         let mut cat = Self::new();
         cat.register_placeholders(assets_root);
+        cat.register_test_pack(assets_root);
         cat
     }
 
@@ -60,6 +61,68 @@ impl AssetCatalog {
                 },
             );
         }
+    }
+
+    /// Optional SYNTX smoke-test pack under `assets/test-pack/` (does not replace CC0 placeholders).
+    pub fn register_test_pack(&mut self, assets_root: &Path) {
+        let base = assets_root.join("assets/test-pack");
+        if !base.is_dir() {
+            return;
+        }
+
+        let floors = [
+            (
+                "sample_floor_stone",
+                "Sample: stone floor",
+                "tiles/floor-stone.jpg",
+            ),
+            (
+                "sample_floor_wood",
+                "Sample: wood floor",
+                "tiles/floor-wood.jpg",
+            ),
+            (
+                "sample_floor_dirt",
+                "Sample: dirt floor",
+                "tiles/floor-dirt.jpg",
+            ),
+        ];
+        for (id, name, rel) in floors {
+            self.try_register(base.join(rel), id, name, AssetKind::Floor);
+        }
+
+        let objects = [
+            ("sample_chest", "Sample: chest", "objects/transparent/chest.png"),
+            ("sample_barrel", "Sample: barrel", "objects/transparent/barrel.png"),
+            ("sample_table", "Sample: table", "objects/transparent/table.png"),
+            ("sample_bed", "Sample: bed", "objects/transparent/bed.png"),
+            ("sample_column", "Sample: column", "objects/transparent/column.png"),
+            (
+                "sample_campfire",
+                "Sample: campfire",
+                "objects/transparent/campfire.png",
+            ),
+            ("sample_bush", "Sample: bush", "objects/transparent/bush.png"),
+            ("sample_rock", "Sample: rock", "objects/transparent/rock.png"),
+        ];
+        for (id, name, rel) in objects {
+            self.try_register(base.join(rel), id, name, AssetKind::Object);
+        }
+    }
+
+    fn try_register(&mut self, path: PathBuf, id: &str, name: &str, kind: AssetKind) {
+        if !path.is_file() {
+            return;
+        }
+        self.entries.insert(
+            id.to_string(),
+            AssetEntry {
+                id: id.to_string(),
+                name: name.to_string(),
+                kind,
+                path,
+            },
+        );
     }
 
     pub fn register_user_png(
@@ -195,5 +258,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         PlaceholderAssets::write_all(dir.path()).unwrap();
         assert!(dir.path().join("floor_stone.png").exists());
+    }
+
+    #[test]
+    fn registers_test_pack_when_present() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(|p| p.parent())
+            .expect("workspace root");
+        let cat = AssetCatalog::with_placeholders(root);
+        assert!(cat.get("floor_stone").is_some());
+        if root.join("assets/test-pack/tiles/floor-stone.jpg").is_file() {
+            assert!(cat.get("sample_floor_stone").is_some());
+            assert!(cat.get("sample_chest").is_some());
+        }
     }
 }

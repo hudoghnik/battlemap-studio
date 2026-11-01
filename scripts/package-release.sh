@@ -10,6 +10,7 @@ OUT="$ROOT/dist/battlemap-studio"
 rm -rf "$OUT"
 mkdir -p "$OUT/assets"
 cp -r "$ROOT/assets/placeholders" "$OUT/assets/"
+cp -r "$ROOT/assets/test-pack" "$OUT/assets/"
 cp "$ROOT/target/release/battlemap-studio" "$OUT/" 2>/dev/null || cp "$ROOT/target/release/battlemap-studio.exe" "$OUT/"
 
 cd "$ROOT/dist"

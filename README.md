@@ -32,6 +32,29 @@ cargo run -p battlemap-studio
 
 Placeholder PNGs load from `assets/placeholders/` at the repo root (regenerated on first run if missing).
 
+## Test art pack (`assets/test-pack/`)
+
+SYNTX-generated **smoke-test** art lives beside the CC0 placeholders (not a replacement). Layout:
+
+| Folder | Contents |
+|--------|----------|
+| `maps/` | Four 2048×2048 reference battlemaps (crypt, tavern, forest, ruins) — compare exports or trace by eye; not imported as a full map layer yet |
+| `tiles/` | Floor JPGs (`floor-stone`, `floor-wood`, `floor-dirt`), door/wall PNG/JPG references |
+| `objects/` | JPG masters; `objects/transparent/` PNGs with alpha for the editor |
+| `prompts/` | Generation prompts used for the pack |
+| `README.md` | Pack notes and known limits |
+
+**In the app (after `cargo run -p battlemap-studio`):**
+
+1. **Floor** — Properties → floor texture → pick **Sample: stone/wood/dirt floor** (registered from `tiles/`).
+2. **Object** — Properties → object sprite → **Sample: chest**, barrel, table, etc. (transparent PNGs).
+3. **Wall / Door / Light** — draw with vector tools as usual; use `tiles/door*.png` and `wall-segment.png` as visual references, or **Import user PNG…** for custom sprites.
+4. **Export** — Save a `.bms.json`, then **Export PNG** / **Export UVTT** to verify the sample textures appear in output.
+
+To use a file not in the catalog (e.g. a `maps/*.jpg` backdrop), import via **Import user PNG…** (PNG only) or extend the project later; JPG maps are for manual reference and external compositing.
+
+See `assets/test-pack/README.md` for generation notes.
+
 ## Windows release / portable app
 
 Build a folder you can zip and hand to players:
@@ -101,6 +124,7 @@ See [packaging/README.md](packaging/README.md) for manual steps and Linux/macOS 
 | `crates/core` | Map model, command stack, JSON I/O, PNG + UVTT export, tests |
 | `crates/app` | `battlemap-studio` binary (egui shell) |
 | `assets/placeholders/` | CC0-style placeholder PNGs |
+| `assets/test-pack/` | SYNTX smoke-test maps, tiles, objects (see pack README) |
 | `scripts/` | Portable packaging helpers |
 
 ## Clean-room statement
