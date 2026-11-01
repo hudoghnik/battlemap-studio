@@ -26,7 +26,7 @@ pub fn show_asset_browser(app: &mut BattlemapApp, ui: &mut egui::Ui) {
 
     ui.add_space(6.0);
     egui::ScrollArea::vertical()
-        .max_height(280.0)
+        .max_height(320.0)
         .show(ui, |ui| match tab {
             BrowserTab::Floors => show_grid(app, ui, AssetKind::Floor),
             BrowserTab::Objects => show_grid(app, ui, AssetKind::Object),

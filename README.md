@@ -30,6 +30,8 @@ cargo test
 cargo run -p battlemap-studio
 ```
 
+**Procedural Generate:** left panel → **Generate** (below Tools). Pick a preset (Random rooms, Tavern, Cemetery, Clearing, Dungeon, House, Castle, Arena), optional layout override, map size, density, and seed; preset-specific sliders appear under the seed. **Generate map** fills floor/walls/doors/objects (and lights when the preset uses them). Same seed → same layout; click Generate twice to confirm replacing a non-empty map. Undo restores the previous map.
+
 Placeholder PNGs load from `assets/placeholders/` at the repo root (regenerated on first run if missing).
 
 ## Test art pack (`assets/test-pack/`)

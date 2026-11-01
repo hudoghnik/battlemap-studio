@@ -36,6 +36,8 @@ pub struct BattlemapApp {
     pub selected_object: Option<ObjectId>,
     pub selected_light: Option<ObjectId>,
     pub canvas: canvas::CanvasState,
+    pub generate_params: battlemap_core::GenerateParams,
+    pub generate_confirm_pending: bool,
 }
 
 impl BattlemapApp {
@@ -71,6 +73,8 @@ impl BattlemapApp {
             selected_object: None,
             selected_light: None,
             canvas: canvas::CanvasState::default(),
+            generate_params: battlemap_core::GenerateParams::default(),
+            generate_confirm_pending: false,
         }
     }
 
@@ -430,6 +434,8 @@ impl eframe::App for BattlemapApp {
             .frame(theme::panel_frame(self.theme))
             .show(ctx, |ui| {
                 ui::show_tools_palette(self, ui);
+                ui.add_space(10.0);
+                ui::show_generate_panel(self, ui);
                 ui.add_space(10.0);
                 ui::show_asset_browser(self, ui);
                 ui.add_space(12.0);

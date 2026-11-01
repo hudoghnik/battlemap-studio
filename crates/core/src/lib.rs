@@ -4,6 +4,7 @@ pub mod assets;
 pub mod commands;
 pub mod export_png;
 pub mod export_uvtt;
+pub mod generate;
 pub mod io;
 pub mod map;
 pub mod prefab;
@@ -14,6 +15,9 @@ pub use assets::{AssetCatalog, AssetEntry, AssetKind, PlaceholderAssets};
 pub use commands::{cmd_add_wall, cmd_remove_wall, CommandHistory, MapCommand};
 pub use export_png::{PngExportOptions, export_png};
 pub use export_uvtt::{UvttExportOptions, export_uvtt_json};
+pub use generate::{
+    generate_into_document, GenerateError, GenerateParams, GeneratePreset, LayoutKind, Density,
+};
 pub use io::{load_project, save_project};
 pub use map::{
     Door, FloorCell, GridPoint, LightSource, MapBackground, MapDocument, MapObject, ObjectId,

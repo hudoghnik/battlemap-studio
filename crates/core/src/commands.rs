@@ -54,6 +54,11 @@ pub enum MapCommand {
         before: Option<MapBackground>,
         after: Option<MapBackground>,
     },
+    /// Full document snapshot (procedural generate, new map size, etc.).
+    ReplaceDocument {
+        before: MapDocument,
+        after: MapDocument,
+    },
 }
 
 impl MapCommand {
@@ -93,6 +98,9 @@ impl MapCommand {
             }
             MapCommand::SetBackground { after, .. } => {
                 doc.background = after.clone();
+            }
+            MapCommand::ReplaceDocument { after, .. } => {
+                *doc = after.clone();
             }
         }
     }
@@ -147,6 +155,9 @@ impl MapCommand {
             }
             MapCommand::SetBackground { before, .. } => {
                 doc.background = before.clone();
+            }
+            MapCommand::ReplaceDocument { before, .. } => {
+                *doc = before.clone();
             }
         }
     }
