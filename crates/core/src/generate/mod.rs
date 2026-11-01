@@ -110,7 +110,7 @@ fn generate_tavern(
     let floor = pick_floor(
         catalog,
         "Kenney",
-        &["wood", "floor", "plank"],
+        &["wood", "plank"],
         "sample_floor_wood",
     );
     fill_floors(doc, &carved, &floor, None, rng);
@@ -558,6 +558,42 @@ mod tests {
             doc.objects.len() >= 3,
             "tavern objects={}",
             doc.objects.len()
+        );
+        for obj in &doc.objects {
+            let id = obj.asset_id.to_lowercase();
+            assert!(
+                !id.contains("cabinet"),
+                "tavern must not use cabinet sprite: {}",
+                obj.asset_id
+            );
+            assert!(
+                !id.contains("lamp"),
+                "tavern must not use lamp sprite: {}",
+                obj.asset_id
+            );
+        }
+        const TABLE_IDS: [&str; 4] = [
+            "kenney_scribble_table",
+            "sample_table",
+            "kenney_furn_tableround",
+            "obj_table",
+        ];
+        assert!(
+            doc.objects
+                .iter()
+                .any(|o| TABLE_IDS.contains(&o.asset_id.as_str())),
+            "expected a table sprite among {:?}",
+            doc.objects.iter().map(|o| &o.asset_id).collect::<Vec<_>>()
+        );
+        let floor = doc
+            .floor
+            .iter()
+            .find_map(|(_, c)| c.texture_asset.as_deref())
+            .expect("tavern floor");
+        let fl = floor.to_lowercase();
+        assert!(
+            fl.contains("wood") || fl.contains("plank"),
+            "tavern floor should be wood/plank, got {floor}"
         );
     }
 

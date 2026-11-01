@@ -83,28 +83,9 @@ fn pick_asset(
 ) -> Option<String> {
     let mut scored: Vec<(&str, i32)> = Vec::new();
     for entry in catalog.entries().filter(|e| e.kind == kind) {
-        if kind == AssetKind::Floor && is_field_background_floor(entry) {
+        let Some(score) = asset_score(entry, keywords, group_prefix, kind) else {
             continue;
-        }
-        if !keywords.is_empty() && !keyword_match(entry, keywords) {
-            continue;
-        }
-        if keywords.is_empty() && !group_prefix.is_empty() && !group_hit(entry, group_prefix) {
-            continue;
-        }
-        let mut score = 0i32;
-        if group_hit(entry, group_prefix) {
-            score += 12;
-        }
-        if entry.name.starts_with("Kenney:") || entry.id.starts_with("kenney") {
-            score += 6;
-        }
-        if entry.id.starts_with("sample_") || entry.id.starts_with("obj_") {
-            score += 4;
-        }
-        if is_tilesheet(entry) {
-            score -= 10;
-        }
+        };
         scored.push((entry.id.as_str(), score));
     }
     if scored.is_empty() {
@@ -118,6 +99,104 @@ fn pick_asset(
     }
     scored.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
     Some(scored[0].0.to_string())
+}
+
+/// Lowercase stem after known id prefixes (used for keyword matching quality).
+fn entry_stem(entry: &AssetEntry) -> String {
+    let id = entry.id.to_lowercase();
+    for prefix in [
+        "kenney_scribble_",
+        "kenney_furn_",
+        "sample_",
+        "obj_",
+        "kenney_sbs_",
+    ] {
+        if let Some(rest) = id.strip_prefix(prefix) {
+            return rest.to_string();
+        }
+    }
+    id
+}
+
+fn asset_score(
+    entry: &AssetEntry,
+    keywords: &[&str],
+    group_prefix: &str,
+    kind: AssetKind,
+) -> Option<i32> {
+    if kind == AssetKind::Floor && is_field_background_floor(entry) {
+        return None;
+    }
+    if !keywords.is_empty() && !keyword_match(entry, keywords) {
+        return None;
+    }
+    if keywords.is_empty() && !group_prefix.is_empty() && !group_hit(entry, group_prefix) {
+        return None;
+    }
+
+    let stem = entry_stem(entry);
+    let id = entry.id.to_lowercase();
+    let name = entry.name.to_lowercase();
+    let mut score = 0i32;
+
+    if group_hit(entry, group_prefix) {
+        score += 12;
+    }
+
+    if id.starts_with("kenney_scribble_") {
+        score += 20;
+    } else if id.starts_with("sample_") || id.starts_with("obj_") {
+        score += 16;
+    } else if id.starts_with("kenney_furn_") {
+        score -= 14;
+    }
+
+    if is_tilesheet(entry) {
+        score -= 10;
+    }
+
+    if stem.contains("lamp") || name.contains("lamp") {
+        score -= 35;
+    }
+    if stem.contains("cabinet") && stem.contains("drawer") {
+        score -= 40;
+    }
+
+    for kw in keywords {
+        let kw = kw.to_lowercase();
+        if kw.is_empty() {
+            continue;
+        }
+        if stem == kw {
+            score += 32;
+        } else if stem.starts_with(&kw) && stem.len() <= kw.len() + 10 {
+            score += 20;
+        } else if stem.contains(&kw) || id.contains(&kw) || name.contains(&kw) {
+            score += 6;
+            if kw == "table" && (stem.contains("cabinet") || stem.contains("drawer")) {
+                score -= 45;
+            }
+        }
+    }
+
+    let wants_wood = keywords.iter().any(|k| matches!(*k, "wood" | "plank"));
+    if kind == AssetKind::Floor && wants_wood {
+        if id.contains("wood") || id.contains("plank") || name.contains("wood") || name.contains("plank") {
+            score += 28;
+        }
+        if id.contains("grass") || stem.contains("grass") || name.contains("grass") {
+            score -= 35;
+        }
+        if stem.contains("floorfull")
+            || stem.contains("floorcorner")
+            || id.contains("floorfull")
+            || id.contains("floorcorner")
+        {
+            score -= 30;
+        }
+    }
+
+    Some(score)
 }
 
 fn is_field_background_floor(entry: &AssetEntry) -> bool {
@@ -189,16 +268,26 @@ fn object_hard_fallback(catalog: &AssetCatalog, keywords: &[&str]) -> Option<Str
     };
 
     if want("table") {
-        return try_ids(&["sample_table", "obj_table", "kenney_scribble_table"]);
+        return try_ids(&[
+            "kenney_scribble_table",
+            "sample_table",
+            "obj_table",
+            "kenney_furn_tableround",
+        ]);
     }
     if want("chair") || want("stool") {
-        return try_ids(&["obj_chair", "kenney_scribble_chair"]);
+        return try_ids(&["kenney_scribble_chair", "obj_chair"]);
     }
     if want("barrel") {
-        return try_ids(&["sample_barrel", "obj_barrel", "kenney_scribble_crate"]);
+        return try_ids(&[
+            "kenney_scribble_barrel",
+            "sample_barrel",
+            "obj_barrel",
+            "kenney_scribble_crate",
+        ]);
     }
     if want("fire") || want("fireplace") || want("campfire") || want("hearth") {
-        return try_ids(&["sample_campfire", "kenney_scribble_campfire"]);
+        return try_ids(&["kenney_scribble_campfire", "sample_campfire"]);
     }
     if want("bush") || want("plant") || want("fern") {
         return try_ids(&["sample_bush"]);
@@ -453,6 +542,22 @@ mod tests {
         ensure_passable(&mut doc, &carved);
         assert_eq!(doc.objects.len(), 1);
         assert_eq!(doc.objects[0].asset_id, "obj_table");
-        let _ = carved;
+    #[test]
+    fn asset_score_prefers_scribble_table_over_cabinet() {
+        let cabinet = AssetEntry {
+            id: "kenney_furn_cabinetbeddrawertable".into(),
+            name: "Kenney: cabinetBedDrawerTable".into(),
+            kind: AssetKind::Object,
+            path: std::path::PathBuf::from("."),
+        };
+        let scribble = AssetEntry {
+            id: "kenney_scribble_table".into(),
+            name: "Dungeon: table".into(),
+            kind: AssetKind::Object,
+            path: std::path::PathBuf::from("."),
+        };
+        let s_cab = asset_score(&cabinet, &["table"], "Kenney", AssetKind::Object).unwrap();
+        let s_scr = asset_score(&scribble, &["table"], "Kenney", AssetKind::Object).unwrap();
+        assert!(s_scr > s_cab, "scribble={s_scr} cabinet={s_cab}");
     }
 }
