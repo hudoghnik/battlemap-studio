@@ -7,6 +7,7 @@ pub mod export_uvtt;
 pub mod io;
 pub mod map;
 pub mod prefab;
+pub mod third_party;
 pub mod user_assets;
 
 pub use assets::{AssetCatalog, AssetEntry, AssetKind, PlaceholderAssets};

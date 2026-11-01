@@ -42,6 +42,7 @@ impl AssetCatalog {
 
     pub fn with_all(assets_root: &Path) -> Self {
         let mut cat = Self::with_placeholders(assets_root);
+        crate::third_party::register_third_party(&mut cat, assets_root);
         crate::user_assets::scan_user_assets(&mut cat, assets_root);
         cat
     }

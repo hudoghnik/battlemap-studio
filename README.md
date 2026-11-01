@@ -134,6 +134,7 @@ See [packaging/README.md](packaging/README.md) for manual steps and Linux/macOS 
 | `crates/app` | `battlemap-studio` binary (egui shell) |
 | `assets/placeholders/` | CC0-style placeholder PNGs |
 | `assets/test-pack/` | SYNTX smoke-test maps, tiles, objects (see pack README) |
+| `assets/third-party/` | CC0 packs (Kenney, SBS, Efilheim) — see `assets/third-party/README.md` |
 | `scripts/` | Portable packaging helpers |
 
 ## Clean-room statement

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-11-01
+
+### Added
+
+- CC0 third-party packs under `assets/third-party/` (Kenney ×2, SBS, Ever Rogue) with LICENSES and catalog registration.
+
 ## 0.3.0 — 2026-11-01
 
 ### Added
