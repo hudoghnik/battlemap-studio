@@ -11,6 +11,7 @@ pub enum AssetKind {
     Floor,
     Object,
     Icon,
+    Background,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,6 +38,27 @@ impl AssetCatalog {
         cat.register_placeholders(assets_root);
         cat.register_test_pack(assets_root);
         cat
+    }
+
+    pub fn with_all(assets_root: &Path) -> Self {
+        let mut cat = Self::with_placeholders(assets_root);
+        crate::user_assets::scan_user_assets(&mut cat, assets_root);
+        cat
+    }
+
+    pub fn register_path(&mut self, id: String, name: String, kind: AssetKind, path: PathBuf) {
+        if !path.is_file() {
+            return;
+        }
+        self.entries.insert(
+            id.clone(),
+            AssetEntry {
+                id,
+                name,
+                kind,
+                path,
+            },
+        );
     }
 
     pub fn register_placeholders(&mut self, assets_root: &Path) {
@@ -108,6 +130,16 @@ impl AssetCatalog {
         for (id, name, rel) in objects {
             self.try_register(base.join(rel), id, name, AssetKind::Object);
         }
+
+        let maps = [
+            ("sample_map_crypt", "Map: crypt", "maps/crypt.jpg"),
+            ("sample_map_tavern", "Map: tavern", "maps/tavern.jpg"),
+            ("sample_map_forest", "Map: forest", "maps/forest.jpg"),
+            ("sample_map_ruins", "Map: ruins", "maps/ruins.jpg"),
+        ];
+        for (id, name, rel) in maps {
+            self.try_register(base.join(rel), id, name, AssetKind::Background);
+        }
     }
 
     fn try_register(&mut self, path: PathBuf, id: &str, name: &str, kind: AssetKind) {
@@ -135,15 +167,7 @@ impl AssetCatalog {
         if !path.exists() {
             return Err(AssetError::NotFound(path));
         }
-        self.entries.insert(
-            id.clone(),
-            AssetEntry {
-                id,
-                name,
-                kind,
-                path,
-            },
-        );
+        self.register_path(id, name, kind, path);
         Ok(())
     }
 
@@ -163,6 +187,12 @@ impl AssetCatalog {
         self.entries
             .values()
             .filter(|e| e.kind == AssetKind::Object)
+    }
+
+    pub fn backgrounds(&self) -> impl Iterator<Item = &AssetEntry> {
+        self.entries
+            .values()
+            .filter(|e| e.kind == AssetKind::Background)
     }
 
     pub fn load_rgba(&self, entry: &AssetEntry) -> Option<RgbaImage> {
@@ -245,6 +275,8 @@ pub enum AssetError {
     NotFound(PathBuf),
     #[error("image: {0}")]
     Image(String),
+    #[error("unsupported image format: {0}")]
+    UnsupportedFormat(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

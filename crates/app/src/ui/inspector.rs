@@ -41,6 +41,39 @@ pub fn show_inspector(app: &mut BattlemapApp, ui: &mut egui::Ui) {
             ui.label("Click wall segments to remove them.");
         }
     }
+
+    if let Some(bg) = app.doc.background.clone() {
+        ui.add_space(10.0);
+        ui.separator();
+        ui.label(egui::RichText::new("Background map").strong());
+        ui.label(format!("Asset: {}", bg.asset_id));
+        let mut opacity = bg.opacity;
+        if ui
+            .add(egui::Slider::new(&mut opacity, 0.1..=1.0).text("Opacity"))
+            .changed()
+        {
+            let before = app.doc.background.clone();
+            let mut after = bg.clone();
+            after.opacity = opacity;
+            app.history.execute(
+                &mut app.doc,
+                MapCommand::SetBackground {
+                    before,
+                    after: Some(after),
+                },
+            );
+        }
+        if ui.button("Clear background").clicked() {
+            let before = app.doc.background.clone();
+            app.history.execute(
+                &mut app.doc,
+                MapCommand::SetBackground {
+                    before,
+                    after: None,
+                },
+            );
+        }
+    }
 }
 
 fn show_floor_inspector(app: &mut BattlemapApp, ui: &mut egui::Ui) {
@@ -104,6 +137,7 @@ fn show_object_inspector(app: &mut BattlemapApp, ui: &mut egui::Ui, id: ObjectId
     ui.add(
         egui::Slider::new(&mut after.rotation, -3.14..=3.14).text("Rotation (rad)"),
     );
+    ui.add(egui::Slider::new(&mut after.scale, 0.25..=3.0).text("Scale"));
     egui::ComboBox::from_id_source("sel_obj_asset")
         .selected_text(&after.asset_id)
         .show_ui(ui, |ui| {

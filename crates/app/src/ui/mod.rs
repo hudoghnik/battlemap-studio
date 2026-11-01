@@ -1,3 +1,4 @@
+mod asset_browser;
 mod inspector;
 mod layers;
 mod menu;
@@ -5,6 +6,8 @@ mod status;
 mod toolbar;
 mod tools;
 
+pub(crate) use asset_browser::BrowserTab;
+pub use asset_browser::show_asset_browser;
 pub use inspector::show_inspector;
 pub use layers::{show_layers_panel, LayerLocks};
 pub use menu::{handle_menu_shortcuts, show_menu_bar};

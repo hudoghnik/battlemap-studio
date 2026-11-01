@@ -21,6 +21,7 @@ pub struct LayerVisibility {
     pub objects: bool,
     pub lights: bool,
     pub grid: bool,
+    pub background: bool,
 }
 
 impl Default for LayerVisibility {
@@ -31,6 +32,7 @@ impl Default for LayerVisibility {
             objects: true,
             lights: true,
             grid: true,
+            background: true,
         }
     }
 }
@@ -121,6 +123,33 @@ pub fn show_map_canvas(
         }
     }
 
+    if input.layers.background {
+        if let Some(bg) = &doc.background {
+            if let Some(entry) = assets.get(&bg.asset_id) {
+                if let Some(img) = assets.load_rgba(entry) {
+                    let tl = to_screen(0.0, 0.0);
+                    let br = to_screen(doc.width as f32, doc.height as f32);
+                    let rect = egui::Rect::from_min_max(tl, br);
+                    let tex_id = ui.ctx().load_texture(
+                        format!("bg_{}", bg.asset_id),
+                        egui::ColorImage::from_rgba_unmultiplied(
+                            [img.width() as usize, img.height() as usize],
+                            img.as_raw(),
+                        ),
+                        egui::TextureOptions::LINEAR,
+                    );
+                    let alpha = (bg.opacity.clamp(0.0, 1.0) * 255.0) as u8;
+                    painter.image(
+                        tex_id.id(),
+                        rect,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        egui::Color32::from_white_alpha(alpha),
+                    );
+                }
+            }
+        }
+    }
+
     if input.layers.floor {
         for y in 0..doc.height {
             for x in 0..doc.width {
@@ -184,7 +213,8 @@ pub fn show_map_canvas(
     if input.layers.objects {
         for obj in &doc.objects {
             let center = to_screen(obj.x, obj.y);
-            let size = 24.0 * zoom;
+            let base = 48.0 * obj.scale.max(0.1);
+            let size = base * zoom;
             let obj_rect = egui::Rect::from_center_size(center, egui::vec2(size, size));
             if let Some(entry) = assets.get(&obj.asset_id) {
                 if let Some(img) = assets.load_rgba(entry) {

@@ -46,14 +46,23 @@ SYNTX-generated **smoke-test** art lives beside the CC0 placeholders (not a repl
 
 **In the app (after `cargo run -p battlemap-studio`):**
 
-1. **Floor** — Properties → floor texture → pick **Sample: stone/wood/dirt floor** (registered from `tiles/`).
-2. **Object** — Properties → object sprite → **Sample: chest**, barrel, table, etc. (transparent PNGs).
-3. **Wall / Door / Light** — draw with vector tools as usual; use `tiles/door*.png` and `wall-segment.png` as visual references, or **Import user PNG…** for custom sprites.
-4. **Export** — Save a `.bms.json`, then **Export PNG** / **Export UVTT** to verify the sample textures appear in output.
+1. **Asset browser** (left panel, below tools) — tabs **Floors**, **Objects**, **Maps** with thumbnails. Click a tile to select it and switch tools.
+2. **Empty room** — toolbar **Room** or **File → Insert Empty Room** (perimeter walls, one door, floor fill using the selected floor texture).
+3. **Floor** — pick **Sample: …** or CC0 placeholder in the browser, paint cells.
+4. **Object** — pick **Sample: barrel/table/chest/…**, click the canvas.
+5. **Maps tab** — click **Map: crypt/tavern/…** to set a locked **background underlay** (opacity in Properties). Toggle **Background** layer visibility in Layers.
+6. **Import your art** — **File → Import** (Object / Floor / Background), or **drop a PNG/JPEG** on the window (Object). Files copy to `user-assets/` and appear in the browser on next launch.
+7. **Export** — Save `.bms.json`, then **Export PNG** / **Export UVTT**.
 
-To use a file not in the catalog (e.g. a `maps/*.jpg` backdrop), import via **Import user PNG…** (PNG only) or extend the project later; JPG maps are for manual reference and external compositing.
+User import folders (created automatically):
 
-See `assets/test-pack/README.md` for generation notes.
+```
+user-assets/objects/
+user-assets/floors/
+user-assets/backgrounds/
+```
+
+See `user-assets/README.md`.
 
 ## Windows release / portable app
 

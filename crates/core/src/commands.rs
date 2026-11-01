@@ -1,4 +1,7 @@
-use crate::map::{Door, FloorCell, GridPoint, LightSource, MapDocument, MapObject, ObjectId, WallSegment};
+use crate::map::{
+    Door, FloorCell, GridPoint, LightSource, MapBackground, MapDocument, MapObject, ObjectId,
+    WallSegment,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MapCommand {
@@ -47,6 +50,10 @@ pub enum MapCommand {
     RemoveLight {
         light: LightSource,
     },
+    SetBackground {
+        before: Option<MapBackground>,
+        after: Option<MapBackground>,
+    },
 }
 
 impl MapCommand {
@@ -83,6 +90,9 @@ impl MapCommand {
             }
             MapCommand::RemoveLight { light } => {
                 doc.lights.retain(|l| l.id != light.id);
+            }
+            MapCommand::SetBackground { after, .. } => {
+                doc.background = after.clone();
             }
         }
     }
@@ -134,6 +144,9 @@ impl MapCommand {
                 if let Some(light) = doc.lights.iter_mut().find(|l| l.id == *id) {
                     *light = before.clone();
                 }
+            }
+            MapCommand::SetBackground { before, .. } => {
+                doc.background = before.clone();
             }
         }
     }

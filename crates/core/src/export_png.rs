@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use image::{ImageBuffer, Rgba, RgbaImage};
-use image::imageops::overlay;
+use image::imageops::{overlay, resize, FilterType};
 
 use crate::assets::AssetCatalog;
 use crate::map::{GridPoint, MapDocument, MapObject};
@@ -30,6 +30,10 @@ pub fn export_png(
     let w = doc.width.saturating_mul(ppg);
     let h = doc.height.saturating_mul(ppg);
     let mut img: RgbaImage = ImageBuffer::from_pixel(w, h, Rgba([20, 22, 28, 255]));
+
+    if let Some(bg) = &doc.background {
+        draw_background(&mut img, bg, assets);
+    }
 
     for y in 0..doc.height {
         for x in 0..doc.width {
@@ -162,15 +166,50 @@ fn draw_thick_line(img: &mut RgbaImage, x1: i32, y1: i32, x2: i32, y2: i32, colo
     }
 }
 
+fn draw_background(img: &mut RgbaImage, bg: &crate::map::MapBackground, assets: &AssetCatalog) {
+    let Some(asset) = assets.get(&bg.asset_id) else {
+        return;
+    };
+    let Some(source) = assets.load_rgba(asset) else {
+        return;
+    };
+    let resized = resize(
+        &source,
+        img.width(),
+        img.height(),
+        FilterType::Triangle,
+    );
+    let alpha = bg.opacity.clamp(0.0, 1.0);
+    for y in 0..img.height() {
+        for x in 0..img.width() {
+            let p = resized.get_pixel(x, y);
+            let dst = img.get_pixel(x, y);
+            let a = (p[3] as f32 / 255.0) * alpha;
+            let inv = 1.0 - a;
+            let r = (dst[0] as f32 * inv + p[0] as f32 * a) as u8;
+            let g = (dst[1] as f32 * inv + p[1] as f32 * a) as u8;
+            let b = (dst[2] as f32 * inv + p[2] as f32 * a) as u8;
+            img.put_pixel(x, y, Rgba([r, g, b, 255]));
+        }
+    }
+}
+
 fn draw_object(img: &mut RgbaImage, doc: &MapDocument, assets: &AssetCatalog, obj: &MapObject) {
     let ppg = doc.pixels_per_grid;
     let cx = (obj.x * ppg as f32) as i32;
     let cy = (obj.y * ppg as f32) as i32;
     if let Some(asset) = assets.get(&obj.asset_id) {
         if let Some(sprite) = assets.load_rgba(asset) {
-            let ox = cx - sprite.width() as i32 / 2;
-            let oy = cy - sprite.height() as i32 / 2;
-            overlay(img, &sprite, ox as i64, oy as i64);
+            let sw = (sprite.width() as f32 * obj.scale.max(0.1)) as u32;
+            let sh = (sprite.height() as f32 * obj.scale.max(0.1)) as u32;
+            let scaled = if sw != sprite.width() || sh != sprite.height() {
+                resize(&sprite, sw.max(1), sh.max(1), FilterType::Triangle)
+            } else {
+                sprite
+            };
+            let ox = cx - scaled.width() as i32 / 2;
+            let oy = cy - scaled.height() as i32 / 2;
+            overlay(img, &scaled, ox as i64, oy as i64);
             return;
         }
     }

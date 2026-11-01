@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-11-01
+
+### Added
+
+- Asset browser with floor/object/map thumbnails (test-pack + user imports).
+- Persistent user imports under `user-assets/{objects,floors,backgrounds}/`.
+- File → Import (object/floor/background); drag-and-drop image import.
+- Map background underlay (test-pack 2048 maps), opacity control, layer toggle.
+- Object scale in inspector and exports.
+- Insert Empty Room prefab (walls, door, floor fill).
+- `cargo test` coverage for prefab, user import, test-pack registration.
+
 ## 0.2.0 — 2026-11-01
 
 ### Added

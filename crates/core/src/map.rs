@@ -69,6 +69,27 @@ impl ObjectId {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MapBackground {
+    pub asset_id: String,
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    #[serde(default = "default_true")]
+    pub locked: bool,
+}
+
+fn default_opacity() -> f32 {
+    0.85
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_scale() -> f32 {
+    1.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MapObject {
     pub id: ObjectId,
     pub asset_id: String,
@@ -77,6 +98,8 @@ pub struct MapObject {
     pub y: f32,
     /// Radians.
     pub rotation: f32,
+    #[serde(default = "default_scale")]
+    pub scale: f32,
     pub blocks_light: bool,
 }
 
@@ -103,6 +126,8 @@ pub struct MapDocument {
     pub doors: Vec<Door>,
     pub objects: Vec<MapObject>,
     pub lights: Vec<LightSource>,
+    #[serde(default)]
+    pub background: Option<MapBackground>,
 }
 
 impl MapDocument {
@@ -120,6 +145,7 @@ impl MapDocument {
             doors: Vec::new(),
             objects: Vec::new(),
             lights: Vec::new(),
+            background: None,
         })
     }
 

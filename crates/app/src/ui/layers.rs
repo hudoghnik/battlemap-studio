@@ -4,6 +4,7 @@ use crate::app::BattlemapApp;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LayerLocks {
+    pub background: bool,
     pub floor: bool,
     pub walls: bool,
     pub objects: bool,
@@ -20,6 +21,12 @@ pub fn show_layers_panel(app: &mut BattlemapApp, ui: &mut egui::Ui) {
     );
     ui.add_space(6.0);
 
+    layer_row(
+        ui,
+        "Background",
+        &mut app.layers.background,
+        &mut app.layer_locks.background,
+    );
     layer_row(ui, "Floor", &mut app.layers.floor, &mut app.layer_locks.floor);
     layer_row(ui, "Walls", &mut app.layers.walls, &mut app.layer_locks.walls);
     layer_row(

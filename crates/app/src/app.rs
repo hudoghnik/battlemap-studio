@@ -1,21 +1,23 @@
 use std::path::PathBuf;
 
 use battlemap_core::{
-    assets::PlaceholderAssets,
-    cmd_add_wall, cmd_remove_wall, load_project, save_project, AssetCatalog, CommandHistory,
-    FloorCell, GridPoint, LightSource, MapCommand, MapDocument, MapObject, ObjectId, WallSegment,
-    export_png, export_uvtt_json, PngExportOptions, UvttExportOptions,
+    apply_empty_room, assets::PlaceholderAssets, ensure_user_dirs, import_user_image,
+    cmd_add_wall, cmd_remove_wall, load_project, save_project, user_assets_root, AssetCatalog,
+    AssetKind, CommandHistory, FloorCell, GridPoint, LightSource, MapBackground, MapCommand,
+    MapDocument, MapObject, ObjectId, WallSegment, export_png, export_uvtt_json,
+    PngExportOptions, UvttExportOptions,
 };
 use eframe::egui;
 
 use crate::canvas::{self, CanvasAction, CanvasInput, LayerVisibility, ToolMode};
 use crate::theme::{self, AppTheme};
-use crate::ui::{self, LayerLocks};
+use crate::ui::{self, BrowserTab, LayerLocks};
 
 pub struct BattlemapApp {
     pub doc: MapDocument,
     pub history: CommandHistory,
     pub assets: AssetCatalog,
+    assets_root: PathBuf,
     pub project_path: Option<PathBuf>,
     pub tool: ToolMode,
     pub layers: LayerVisibility,
@@ -23,6 +25,7 @@ pub struct BattlemapApp {
     pub theme: AppTheme,
     pub selected_floor_texture: String,
     pub selected_object_asset: String,
+    pub asset_browser_tab: BrowserTab,
     pub light_radius: f32,
     pub light_intensity: f32,
     pub light_color_rgb: [u8; 3],
@@ -38,7 +41,8 @@ pub struct BattlemapApp {
 impl BattlemapApp {
     pub fn new(cc: &eframe::CreationContext<'_>, assets_root: PathBuf) -> Self {
         theme::apply_theme(&cc.egui_ctx, AppTheme::Dark);
-        let assets = AssetCatalog::with_placeholders(&assets_root);
+        let _ = ensure_user_dirs(&assets_root);
+        let assets = AssetCatalog::with_all(&assets_root);
         let ph = assets_root.join("assets/placeholders");
         if ph.exists() {
             let _ = PlaceholderAssets::write_all(&ph);
@@ -48,13 +52,15 @@ impl BattlemapApp {
             doc,
             history: CommandHistory::new(200),
             assets,
+            assets_root,
             project_path: None,
             tool: ToolMode::FloorBrush,
             layers: LayerVisibility::default(),
             layer_locks: LayerLocks::default(),
             theme: AppTheme::Dark,
-            selected_floor_texture: "floor_stone".into(),
-            selected_object_asset: "obj_crate".into(),
+            selected_floor_texture: "sample_floor_stone".into(),
+            selected_object_asset: "sample_barrel".into(),
+            asset_browser_tab: BrowserTab::default(),
             light_radius: 3.0,
             light_intensity: 1.0,
             light_color_rgb: [255, 220, 140],
@@ -167,25 +173,75 @@ impl BattlemapApp {
     }
 
     pub(crate) fn import_user_png(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
-            let id = format!(
-                "user_{}",
-                path.file_stem().and_then(|s| s.to_str()).unwrap_or("png")
-            );
-            match self.assets.register_user_png(
-                id.clone(),
-                path.file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Custom")
-                    .to_string(),
-                battlemap_core::AssetKind::Object,
-                path,
-            ) {
-                Ok(()) => {
-                    self.selected_object_asset = id;
-                    self.set_status("Imported PNG as object asset");
+        self.import_image_dialog(AssetKind::Object);
+    }
+
+    pub(crate) fn import_floor_image(&mut self) {
+        self.import_image_dialog(AssetKind::Floor);
+    }
+
+    pub(crate) fn import_background_image(&mut self) {
+        self.import_image_dialog(AssetKind::Background);
+    }
+
+    fn import_image_dialog(&mut self, kind: AssetKind) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Image", &["png", "jpg", "jpeg", "webp"])
+            .pick_file()
+        {
+            self.import_image_path(&path, kind);
+        }
+    }
+
+    pub(crate) fn import_image_path(&mut self, path: &std::path::Path, kind: AssetKind) {
+        match import_user_image(&mut self.assets, &self.assets_root, path, kind) {
+            Ok(id) => {
+                match kind {
+                    AssetKind::Object => {
+                        self.selected_object_asset = id.clone();
+                        self.tool = ToolMode::Object;
+                    }
+                    AssetKind::Floor => {
+                        self.selected_floor_texture = id.clone();
+                        self.tool = ToolMode::FloorBrush;
+                    }
+                    AssetKind::Background => self.set_background_asset(&id),
+                    AssetKind::Icon => {}
                 }
-                Err(e) => self.set_status(format!("Import failed: {e}")),
+                self.set_status(format!(
+                    "Imported to {} (id: {id})",
+                    user_assets_root(&self.assets_root).display()
+                ));
+            }
+            Err(e) => self.set_status(format!("Import failed: {e}")),
+        }
+    }
+
+    pub(crate) fn set_background_asset(&mut self, asset_id: &str) {
+        let before = self.doc.background.clone();
+        let after = Some(MapBackground {
+            asset_id: asset_id.to_string(),
+            opacity: self.doc.background.as_ref().map(|b| b.opacity).unwrap_or(0.85),
+            locked: true,
+        });
+        self.history.execute(
+            &mut self.doc,
+            MapCommand::SetBackground { before, after },
+        );
+        self.set_status(format!("Background set: {asset_id}"));
+    }
+
+    pub(crate) fn insert_empty_room(&mut self) {
+        apply_empty_room(&mut self.doc, &self.selected_floor_texture);
+        self.wall_chain.clear();
+        self.set_status("Inserted empty room (walls, door, floor fill)");
+    }
+
+    pub(crate) fn handle_dropped_files(&mut self, ctx: &egui::Context) {
+        let dropped: Vec<_> = ctx.input(|i| i.raw.dropped_files.clone());
+        for file in dropped {
+            if let Some(path) = file.path {
+                self.import_image_path(&path, AssetKind::Object);
             }
         }
     }
@@ -267,6 +323,7 @@ impl BattlemapApp {
                     x,
                     y,
                     rotation: 0.0,
+                    scale: 1.0,
                     blocks_light: self.object_blocks_light,
                 };
                 self.history
@@ -347,6 +404,7 @@ impl BattlemapApp {
 
 impl eframe::App for BattlemapApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_dropped_files(ctx);
         ui::show_menu_bar(self, ctx);
         ui::handle_menu_shortcuts(self, ctx);
 
@@ -368,10 +426,12 @@ impl eframe::App for BattlemapApp {
 
         egui::SidePanel::left("tools_palette")
             .resizable(true)
-            .default_width(148.0)
+            .default_width(220.0)
             .frame(theme::panel_frame(self.theme))
             .show(ctx, |ui| {
                 ui::show_tools_palette(self, ui);
+                ui.add_space(10.0);
+                ui::show_asset_browser(self, ui);
                 ui.add_space(12.0);
                 ui::show_layers_panel(self, ui);
             });

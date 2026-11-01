@@ -12,6 +12,9 @@ pub fn show_toolbar(app: &mut BattlemapApp, ui: &mut egui::Ui) {
         if ui.button("📂 Open").on_hover_text("Open project (Ctrl+O)").clicked() {
             app.open_project();
         }
+        if ui.button("🏠 Room").on_hover_text("Insert empty room with walls + door").clicked() {
+            app.insert_empty_room();
+        }
         if ui.button("💾 Save").on_hover_text("Save (Ctrl+S)").clicked() {
             app.save_project_dialog();
         }

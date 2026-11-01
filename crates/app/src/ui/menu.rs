@@ -61,6 +61,26 @@ pub fn show_menu_bar(app: &mut BattlemapApp, ctx: &egui::Context) {
                         ui.close_menu();
                     }
                     ui.separator();
+                    ui.menu_button("Import", |ui| {
+                        if ui.button("Import Object Image…").clicked() {
+                            app.import_user_png();
+                            ui.close_menu();
+                        }
+                        if ui.button("Import Floor Texture…").clicked() {
+                            app.import_floor_image();
+                            ui.close_menu();
+                        }
+                        if ui.button("Import Background Map…").clicked() {
+                            app.import_background_image();
+                            ui.close_menu();
+                        }
+                    });
+                    ui.separator();
+                    if ui.button("Insert Empty Room").clicked() {
+                        app.insert_empty_room();
+                        ui.close_menu();
+                    }
+                    ui.separator();
                     if ui.button("Export PNG…").clicked() {
                         app.export_png();
                         ui.close_menu();
